@@ -2,7 +2,7 @@ class MessageModel {
   final String text;
   final String senderId;
   final DateTime time;
-  final String status;
+   String status;
 
   MessageModel({
     required this.text,

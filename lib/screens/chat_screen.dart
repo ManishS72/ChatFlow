@@ -23,7 +23,7 @@ class _ChatScreenState extends State<ChatScreen> {
             text: message,
             senderId: "currentUser",
             time: DateTime.now(),
-            status:"sent",
+            status: "sent",
           ),
         );
       });
@@ -38,20 +38,18 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  
-    void receiveMessage() {
-
+  void receiveMessage() {
     String message = "Hi Manish";
-    
+
     if (message.isNotEmpty) {
       setState(() {
         messages.add(
           MessageModel(
-            text: message, 
-            senderId: 'alex', 
+            text: message,
+            senderId: 'alex',
             time: DateTime.now(),
-            status:"delivered",
-            ),
+            status: "delivered",
+          ),
         );
       });
       scrollController.animateTo(
@@ -60,13 +58,23 @@ class _ChatScreenState extends State<ChatScreen> {
         curve: Curves.easeOut,
       );
     }
-
   }
-    @override
-    void dispose() {
+
+  void updateMessageStatus(int index) {
+    setState(() {
+      if (messages[index].status == "sent") {
+        messages[index].status = "delivered";
+      } else if (messages[index].status == "delivered") {
+        messages[index].status = "seen";
+      } else {}
+    });
+  }
+
+  @override
+  void dispose() {
     messageController.dispose();
     scrollController.dispose();
-   super.dispose();
+    super.dispose();
   }
 
   @override
@@ -85,6 +93,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 itemBuilder: (context, index) {
                   int hour = messages[index].time.hour;
                   int minute = messages[index].time.minute;
+                  String status = messages[index].status;
 
                   bool isMe = messages[index].senderId == 'currentUser';
 
@@ -122,10 +131,37 @@ class _ChatScreenState extends State<ChatScreen> {
 
                                   SizedBox(height: 10),
 
-                                  Text(
-                                    '$displayHour:$displayMinute $period',
-                                    style: TextStyle(color: Colors.grey),
-                                    textAlign: TextAlign.right,
+                                  Row(
+                                    children: [
+                                      Text(
+                                        '$displayHour:$displayMinute $period',
+                                        style: TextStyle(color: Colors.grey),
+                                        textAlign: TextAlign.right,
+                                      ),
+
+                                      SizedBox(width: 5),
+
+                                      if (status == "sent" && isMe == true)
+                                        Icon(
+                                          Icons.check,
+                                          color: Colors.white,
+                                          size: 16,
+                                        ),
+
+                                      if (isMe == true && status == "delivered")
+                                        Icon(
+                                          Icons.done_all,
+                                          size: 16,
+                                          color: Colors.white,
+                                        ),
+
+                                      if (isMe == true && status == "seen")
+                                        Icon(
+                                          Icons.done_all,
+                                          size: 16,
+                                          color: Colors.blue,
+                                        ),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -166,6 +202,21 @@ class _ChatScreenState extends State<ChatScreen> {
                           sendMessage();
                         },
                         icon: Icon(Icons.send, size: 35, color: Colors.purple),
+                      ),
+                    ),
+
+                    SizedBox(width: 10),
+                    SizedBox(
+                      width: 50,
+                      child: IconButton(
+                        onPressed: () {
+                          updateMessageStatus(0);
+                        },
+                        icon: Icon(
+                          Icons.download,
+                          size: 35,
+                          color: Colors.purple,
+                        ),
                       ),
                     ),
                   ],
