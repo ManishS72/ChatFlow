@@ -1,9 +1,10 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
 import 'package:chatflow/pages/add_story_page.dart';
 import 'package:chatflow/screens/story_viewer_screen.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+
 import 'chat_screen.dart';
-import 'dart:io';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -13,7 +14,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final names = [
+  final List<String> names = [
     'My Story',
     'Rohit',
     'Alok',
@@ -22,286 +23,397 @@ class _HomeScreenState extends State<HomeScreen> {
     'Avinash',
     'Momo',
   ];
-  int selectedIndex = 0;
+
   String searchQuery = '';
   File? myStoryImage;
+
+  Future<void> openMyStory() async {
+    if (myStoryImage == null) {
+      final image = await Navigator.push<File>(
+        context,
+        MaterialPageRoute(builder: (context) => AddStoryPage()),
+      );
+
+      if (!mounted || image == null) return;
+
+      setState(() {
+        myStoryImage = image;
+      });
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) =>
+              StoryViewerScreen(image: image, username: 'My Story'),
+        ),
+      );
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) =>
+              StoryViewerScreen(image: myStoryImage!, username: 'My Story'),
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final filteredNames = names
+        .where((name) => name != 'My Story')
         .where((name) => name.toLowerCase().contains(searchQuery.toLowerCase()))
         .toList();
+
     return Scaffold(
+      backgroundColor: Color(0xFF0B102B),
+
       appBar: AppBar(
-        backgroundColor: Colors.blueGrey,
-        foregroundColor: Colors.white,
+        backgroundColor: Color(0xFF111936),
+        elevation: 0,
+        automaticallyImplyLeading: false,
+
         title: Row(
           children: [
-            Icon(Icons.chat_bubble_rounded, color: Colors.purple, size: 35),
+            Icon(
+              Icons.chat_bubble_rounded,
+              color: Colors.purpleAccent,
+              size: 32,
+            ),
             SizedBox(width: 10),
             Text(
-              "ChatFlow",
+              'ChatFlow',
               style: TextStyle(
                 color: Colors.white,
-                fontSize: 24,
+                fontSize: 23,
                 fontWeight: FontWeight.bold,
               ),
             ),
           ],
         ),
+
         actions: [
-          IconButton(onPressed: () {}, icon: Icon(Icons.search)),
-          IconButton(onPressed: () {}, icon: Icon(Icons.add_rounded)),
-          SizedBox(width: 8),
+          IconButton(
+            onPressed: () {},
+            icon: Icon(Icons.camera_alt_outlined, color: Colors.white),
+          ),
+          IconButton(
+            onPressed: () {},
+            icon: Icon(Icons.more_vert, color: Colors.white),
+          ),
+          SizedBox(width: 5),
         ],
       ),
-      body: Container(
-        child: Container(
-          width: double.infinity,
-          decoration: BoxDecoration(color: Color(0xFF0B102B)),
-          child: Padding(
-            padding: EdgeInsets.all(15),
-            child: Column(
+
+      body: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Search Bar
+            Container(
+              decoration: BoxDecoration(
+                color: Color(0xFF192440),
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: Colors.white10),
+              ),
+
+              child: TextField(
+                onChanged: (value) {
+                  setState(() {
+                    searchQuery = value;
+                  });
+                },
+
+                style: TextStyle(color: Colors.white, fontSize: 14),
+
+                decoration: InputDecoration(
+                  hintText: 'Search chats...',
+                  hintStyle: TextStyle(color: Colors.white54, fontSize: 14),
+                  prefixIcon: Icon(Icons.search, color: Colors.purpleAccent),
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.symmetric(vertical: 15),
+                ),
+              ),
+            ),
+
+            SizedBox(height: 25),
+
+            // Stories Heading
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                TextFormField(
-                  onChanged: (value) {
-                    setState(() {
-                      searchQuery = value;
-                    });
-                  },
+                Text(
+                  'Online Stories',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 15,
+                    fontSize: 19,
                     fontWeight: FontWeight.bold,
                   ),
-                  decoration: InputDecoration(
-                    hintText: "Search chats",
-
-                    hintStyle: TextStyle(color: Colors.white, fontSize: 20),
-
-                    prefixIcon: Icon(
-                      Icons.search,
-                      size: 30,
-                      color: Colors.white,
-                    ),
-
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide(color: Colors.purple),
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
                 ),
 
-                SizedBox(height: 20),
-
-                Row(
-                  children: [
-                    Text(
-                      "Online Stories",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+                Text(
+                  'View all',
+                  style: TextStyle(color: Colors.purpleAccent, fontSize: 13),
                 ),
-
-                SizedBox(height: 25),
-
-                SizedBox(
-  height: 110,
-  child: ListView.builder(
-    scrollDirection: Axis.horizontal,
-    itemCount: names.length,
-    itemBuilder: (context, index) {
-      return InkWell(
-        onTap: index == 0
-    ? () async {
-        if (myStoryImage == null) {
-          final image = await Navigator.push<File>(
-            context,
-            MaterialPageRoute(
-              builder: (context) => AddStoryPage(),
+              ],
             ),
-          );
 
-          if (image != null) {
-            setState(() {
-              myStoryImage = image;
-            });
-          }
-        } else {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => StoryViewerScreen(
-                image: myStoryImage!,
-                username: "My Story",
-              ),
-            ),
-          );
-        }
-      }
-    : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Stack(
-                children:[ CircleAvatar(
-                  radius: 35,
-                  backgroundColor: Colors.deepPurple,
-                  child: index == 0 && myStoryImage != null
-                      ? ClipOval(
-                          child: Image.file(
-                            myStoryImage!,
-                            width: 70,
-                            height: 70,
-                            fit: BoxFit.cover,
-                          ),
-                        )
-                      : Text(names[index].substring(0, 1)),
-                ),
-                  if(index == 0)
-                  Positioned(child: Container(
-                    height:30,
-                    width: 30,
-                    decoration:BoxDecoration(
-                      color: Colors.purple,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Color(0xFF0B102B),
-                        width:2,
-                      ),
-                    ),
-                    child: Icon(Icons.add,
-                    color: Colors.white,
-                    size:25,
-                    ),
-                  ),
-                  ),
-                ],
-              ),
+            SizedBox(height: 18),
 
-               SizedBox(height: 5),
+            // Stories List
+            SizedBox(
+              height: 110,
 
-              Text(
-                names[index],
-                style: const TextStyle(color: Colors.white),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  ),
-),
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: names.length,
 
-                SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  bool isMyStory = index == 0;
 
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      "Recent Chats",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                  return GestureDetector(
+                    onTap: isMyStory ? openMyStory : null,
 
-                    TextButton(
-                      onPressed: () {},
-                      child: Text(
-                        "See All",
-                        style: TextStyle(
-                          color: Colors.purple,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                    child: Padding(
+                      padding: EdgeInsets.only(right: 17),
 
-                SizedBox(height: 5),
+                      child: Column(
+                        children: [
+                          Container(
+                            padding: EdgeInsets.all(3),
 
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: names.length,
-                    itemBuilder: (context, index) {
-                      return InkWell(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => ChatScreen(),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                colors: isMyStory
+                                    ? [Colors.grey, Colors.grey.shade600]
+                                    : [
+                                        Colors.purpleAccent,
+                                        Colors.blueAccent,
+                                        Colors.pinkAccent,
+                                      ],
+                              ),
                             ),
-                          );
-                        },
-                        child: Container(
-                          width: double.infinity,
-                          margin: EdgeInsets.only(bottom: 10),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(15),
+
+                            child: CircleAvatar(
+                              radius: 32,
+                              backgroundColor: Color(0xFF222D4D),
+
+                              backgroundImage: isMyStory && myStoryImage != null
+                                  ? FileImage(myStoryImage!)
+                                  : null,
+
+                              child: isMyStory && myStoryImage != null
+                                  ? null
+                                  : Text(
+                                      names[index][0],
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                            ),
                           ),
-                          child: Padding(
-                            padding: EdgeInsets.all(12),
+
+                          SizedBox(height: 8),
+
+                          Text(
+                            names[index],
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+
+            SizedBox(height: 18),
+
+            // Recent Chats Heading
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Recent Chats',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+
+                Text(
+                  '${filteredNames.length} Chats',
+                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+              ],
+            ),
+
+            SizedBox(height: 12),
+
+            // Recent Chats List
+            Expanded(
+              child: filteredNames.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.search_off,
+                            color: Colors.white30,
+                            size: 45,
+                          ),
+                          SizedBox(height: 10),
+                          Text(
+                            'No chats found',
+                            style: TextStyle(
+                              color: Colors.white54,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: filteredNames.length,
+
+                      itemBuilder: (context, index) {
+                        final name = filteredNames[index];
+
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(16),
+
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => ChatScreen(),
+                              ),
+                            );
+                          },
+
+                          child: Container(
+                            margin: EdgeInsets.only(bottom: 10),
+
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 13,
+                            ),
+
+                            decoration: BoxDecoration(
+                              color: Color(0xFF151F3D),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: Colors.white.withOpacity(0.05),
+                              ),
+                            ),
+
                             child: Row(
                               children: [
-                                CircleAvatar(
-                                  radius: 25,
-                                  child: Text(names[index].substring(0, 1)),
+                                // Profile Avatar
+                                Stack(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 26,
+                                      backgroundColor: Colors.deepPurple,
+                                      child: Text(
+                                        name[0],
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 19,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+
+                                    Positioned(
+                                      right: 0,
+                                      bottom: 0,
+                                      child: Container(
+                                        height: 12,
+                                        width: 12,
+                                        decoration: BoxDecoration(
+                                          color: Colors.greenAccent,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: Color(0xFF151F3D),
+                                            width: 2,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
 
-                                SizedBox(width: 12),
+                                SizedBox(width: 13),
 
+                                // Chat Details
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        filteredNames[index],
+                                        name,
                                         style: TextStyle(
                                           color: Colors.white,
-                                          fontSize: 16,
+                                          fontSize: 15,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
 
+                                      SizedBox(height: 6),
+
                                       Text(
-                                        "Hey! How are you?",
+                                        'Hey! How are you?',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          color: Colors.grey,
-                                          fontSize: 13,
+                                          color: Colors.white54,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
 
+                                // Time and Unread Badge
                                 Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
                                     Text(
-                                      "10:30 AM",
-                                      style: TextStyle(color: Colors.grey),
+                                      '10:30 AM',
+                                      style: TextStyle(
+                                        color: Colors.white38,
+                                        fontSize: 10,
+                                      ),
                                     ),
 
-                                    SizedBox(height: 8),
+                                    SizedBox(height: 9),
 
-                                    CircleAvatar(
-                                      radius: 12,
-                                      backgroundColor: Colors.green,
+                                    Container(
+                                      height: 21,
+                                      width: 21,
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: Colors.purpleAccent,
+                                        shape: BoxShape.circle,
+                                      ),
                                       child: Text(
-                                        "2",
-                                        style: TextStyle(color: Colors.white),
+                                        '2',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -309,37 +421,12 @@ class _HomeScreenState extends State<HomeScreen> {
                               ],
                             ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
+                        );
+                      },
+                    ),
             ),
-          ),
+          ],
         ),
-      ),
-
-      bottomNavigationBar: BottomNavigationBar(
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: Color(0xFF151B3D),
-        selectedItemColor: Colors.purple,
-        unselectedItemColor: Colors.grey,
-        currentIndex: selectedIndex,
-        onTap: (index) {
-          setState(() {
-            selectedIndex = index;
-          });
-        },
-        items: [
-          BottomNavigationBarItem(icon: Icon(Icons.chat), label: "Chats"),
-
-          BottomNavigationBarItem(icon: Icon(Icons.call), label: "Call"),
-
-          BottomNavigationBarItem(icon: Icon(Icons.people), label: "Contacts"),
-
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: "Profile"),
-        ],
       ),
     );
   }

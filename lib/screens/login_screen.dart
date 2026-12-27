@@ -1,5 +1,6 @@
 import 'package:chatflow/screens/forgot_screen.dart';
 import 'package:chatflow/screens/signup_screen.dart';
+import 'package:chatflow/screens/main_navigation_screen.dart';
 import 'package:flutter/material.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -17,22 +18,22 @@ class _LoginScreenState extends State<LoginScreen> {
         child: Container(
           width: double.infinity,
           height: double.infinity,
-          decoration: BoxDecoration(color: Color(0xFF0B102B)),
+          decoration: const BoxDecoration(color: Color(0xFF0B102B)),
           child: Padding(
-            padding: EdgeInsets.only(top: 95, right: 20, left: 20),
+            padding: const EdgeInsets.only(top: 95, right: 20, left: 20),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.chat_bubble_rounded,
                     color: Colors.purple,
                     size: 60,
                   ),
 
-                  SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-                  Text(
+                  const Text(
                     "ChatFlow",
                     style: TextStyle(
                       color: Colors.white,
@@ -41,75 +42,69 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
 
-                  SizedBox(height: 16),
+                  const SizedBox(height: 16),
 
-                  Text(
+                  const Text(
                     "Connect. Chat. Share",
                     style: TextStyle(color: Colors.grey, fontSize: 16),
                   ),
 
-                  SizedBox(height: 40),
+                  const SizedBox(height: 40),
 
                   TextFormField(
                     keyboardType: TextInputType.emailAddress,
                     decoration: InputDecoration(
-                      prefixIcon: Icon(
+                      prefixIcon: const Icon(
                         Icons.email,
                         size: 30,
                         color: Colors.white,
                       ),
-
                       labelText: "Enter your email",
-                      labelStyle: TextStyle(
+                      labelStyle: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
                       ),
-
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(15),
-                        borderSide: BorderSide(color: Colors.purple),
+                        borderSide: const BorderSide(color: Colors.purple),
                       ),
-
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(15),
                       ),
                     ),
                   ),
 
-                  SizedBox(height:30),
+                  const SizedBox(height: 30),
 
                   TextFormField(
                     obscureText: true,
                     decoration: InputDecoration(
                       suffixIcon: IconButton(
                         onPressed: () {},
-                        icon: Icon(
+                        icon: const Icon(
                           Icons.visibility_off,
                           color: Colors.white,
                           size: 30,
                         ),
                       ),
-
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(15),
-                        borderSide: BorderSide(color: Colors.purple),
+                        borderSide: const BorderSide(color: Colors.purple),
                       ),
-
                       labelText: "Password",
-                      labelStyle: TextStyle(
+                      labelStyle: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
                       ),
-
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(15),
                       ),
                     ),
                   ),
 
-                  SizedBox(height: 20),
+                  const SizedBox(height: 20),
 
                   Align(
                     alignment: Alignment.centerRight,
@@ -122,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         );
                       },
-                      child: Text(
+                      child: const Text(
                         "Forgot Password",
                         style: TextStyle(
                           color: Colors.purple,
@@ -133,17 +128,24 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
 
-                  SizedBox(height: 10),
+                  const SizedBox(height: 10),
 
                   SizedBox(
                     width: double.infinity,
                     height: 55,
                     child: ElevatedButton(
-                      onPressed: () {},
+                      onPressed: () {
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const MainNavigationScreen(),
+                          ),
+                        );
+                      },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.purple,
                       ),
-                      child: Text(
+                      child: const Text(
                         "LogIn",
                         style: TextStyle(
                           color: Colors.white,
@@ -154,12 +156,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
 
-                  SizedBox(height: 20),
+                  const SizedBox(height: 20),
 
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
+                      const Text(
                         "Don't have an account?",
                         style: TextStyle(
                           color: Colors.white,
@@ -177,8 +179,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           );
                         },
-
-                        child: Text(
+                        child: const Text(
                           "Sign Up",
                           style: TextStyle(
                             color: Colors.purple,
