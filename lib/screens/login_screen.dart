@@ -57,6 +57,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 40),
 
                     TextFormField(
+                      style: TextStyle(
+                        color: Colors.white
+                      ),
                       controller: emailController,
                       keyboardType: TextInputType.emailAddress,
                       decoration: InputDecoration(
@@ -93,6 +96,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 30),
 
                     TextFormField(
+                      style: TextStyle(
+                        color: Colors.white,
+                      ),
                       obscureText: true,
                       controller: passwordController,
                       decoration: InputDecoration(
