@@ -1,105 +1,44 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
-class ContactsScreen extends StatefulWidget {
-  const ContactsScreen({super.key});
+import 'chat_screen.dart';
+
+class ContactScreen extends StatefulWidget {
+  ContactScreen({super.key});
 
   @override
-  State<ContactsScreen> createState() => _ContactsScreenState();
+  State<ContactScreen> createState() => _ContactScreenState();
 }
 
-class _ContactsScreenState extends State<ContactsScreen> {
-  final TextEditingController searchController = TextEditingController();
+class _ContactScreenState extends State<ContactScreen> {
+  TextEditingController searchController = TextEditingController();
 
-  bool isSearching = false;
+  String searchQuery = '';
 
-  final List<Map<String, String>> contacts = [
-    {'name': 'Alex Johnson', 'phone': '+91 9876543210'},
-    {'name': 'Abhishek Kumar', 'phone': '+91 9876543211'},
-    {'name': 'Harry Potter', 'phone': '+91 9876543212'},
-    {'name': 'Hulk', 'phone': '+91 9876543213'},
-    {'name': 'King', 'phone': '+91 9876543214'},
-    {'name': 'Natasha', 'phone': '+91 9876543215'},
-    {'name': 'Peter Parker', 'phone': '+91 9876543216'},
-    {'name': 'Spider', 'phone': '+91 9876543217'},
-    {'name': 'Tony Stark', 'phone': '+91 9876543218'},
-    {'name': 'Thor', 'phone': '+91 9876543219'},
-  ];
+  Color backgroundColor = Color(0xFF0B102B);
+  Color cardColor = Color(0xFF171D40);
+  Color primaryColor = Color(0xFF7C4DFF);
 
-  List<Map<String, String>> get filteredContacts {
-    final query = searchController.text.toLowerCase();
+  User? get currentUser => FirebaseAuth.instance.currentUser;
 
-    return contacts.where((contact) {
-      return contact['name']!.toLowerCase().contains(query) ||
-          contact['phone']!.contains(query);
-    }).toList();
+  void clearSearch() {
+    searchController.clear();
+
+    setState(() {
+      searchQuery = '';
+    });
   }
 
-  void addContact() {
-    final nameController = TextEditingController();
-    final phoneController = TextEditingController();
+  void openChat(String uid, String name) {
+    if (uid.isEmpty || currentUser == null) return;
 
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: Color(0xFF151B3D),
-          title: Text('Add Contact', style: TextStyle(color: Colors.white)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                style: TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                  hintText: 'Enter name',
-                  hintStyle: TextStyle(color: Colors.white54),
-                ),
-              ),
-              SizedBox(height: 12),
-              TextField(
-                controller: phoneController,
-                keyboardType: TextInputType.phone,
-                style: TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                  hintText: 'Enter phone number',
-                  hintStyle: TextStyle(color: Colors.white54),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final name = nameController.text.trim();
-                final phone = phoneController.text.trim();
-
-                if (name.isEmpty || phone.isEmpty) {
-                  return;
-                }
-
-                setState(() {
-                  contacts.add({'name': name, 'phone': phone});
-
-                  contacts.sort((a, b) => a['name']!.compareTo(b['name']!));
-                });
-
-                nameController.dispose();
-                phoneController.dispose();
-                Navigator.pop(context);
-              },
-              child: Text('Save'),
-            ),
-          ],
-        );
-      },
-    ).then((_) {
-      nameController.dispose();
-      phoneController.dispose();
-    });
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ChatScreen(receiverId: uid, receiverName: name),
+      ),
+    );
   }
 
   @override
@@ -110,168 +49,270 @@ class _ContactsScreenState extends State<ContactsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final displayedContacts = filteredContacts;
+    User? user = currentUser;
+
+    if (user == null) {
+      return Scaffold(
+        backgroundColor: backgroundColor,
+        body: Center(
+          child: Text(
+            'Please login to view contacts',
+            style: TextStyle(color: Colors.white70),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
-      backgroundColor: Color(0xFF0B102B),
+      backgroundColor: backgroundColor,
 
       appBar: AppBar(
-        backgroundColor: Color(0xFF0B102B),
-        title: isSearching
-            ? TextField(
-                controller: searchController,
-                autofocus: true,
-                onChanged: (value) {
-                  setState(() {});
-                },
-                style: TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                  hintText: 'Search contacts...',
-                  hintStyle: TextStyle(color: Colors.white70),
-                  border: InputBorder.none,
-                ),
-              )
-            : Text(
-                'Contacts',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+        backgroundColor: backgroundColor,
+        elevation: 0,
+        title: Text(
+          'Contacts',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         actions: [
           IconButton(
-            onPressed: () {
-              setState(() {
-                if (isSearching) {
-                  isSearching = false;
-                  searchController.clear();
-                } else {
-                  isSearching = true;
-                }
-              });
-            },
-            icon: Icon(
-              isSearching ? Icons.close : Icons.search,
-              color: Colors.white,
-            ),
-          ),
-          IconButton(
-            onPressed: addContact,
-            icon: Icon(Icons.person_add_alt_1, color: Colors.white),
+            onPressed: clearSearch,
+            icon: Icon(Icons.refresh_rounded, color: primaryColor),
+            tooltip: 'Clear Search',
           ),
         ],
       ),
 
-      body: Padding(
-        padding: EdgeInsets.all(16),
+      body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'My Contacts',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
+            Padding(
+              padding: EdgeInsets.all(20),
+              child: TextField(
+                controller: searchController,
+                onChanged: (value) {
+                  setState(() {
+                    searchQuery = value.toLowerCase().trim();
+                  });
+                },
+                style: TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  hintText: 'Search contacts...',
+                  hintStyle: TextStyle(color: Colors.white54),
+                  prefixIcon: Icon(Icons.search, color: primaryColor),
+                  suffixIcon: searchQuery.isNotEmpty
+                      ? IconButton(
+                          onPressed: clearSearch,
+                          icon: Icon(Icons.close, color: Colors.white54),
+                        )
+                      : null,
+                  filled: true,
+                  fillColor: cardColor,
+                  contentPadding: EdgeInsets.symmetric(vertical: 16),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(15),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
               ),
             ),
 
-            SizedBox(height: 6),
-
-            Text(
-              '${displayedContacts.length} contacts',
-              style: TextStyle(color: Colors.white54, fontSize: 13),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Text(
+                    'All Contacts',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Spacer(),
+                  Icon(Icons.people_alt_rounded, color: primaryColor),
+                ],
+              ),
             ),
 
-            SizedBox(height: 16),
+            SizedBox(height: 15),
 
             Expanded(
-              child: displayedContacts.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No contacts found',
-                        style: TextStyle(color: Colors.white70),
+              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: FirebaseFirestore.instance
+                    .collection('users')
+                    .snapshots(),
+
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.cloud_off_rounded,
+                              color: Colors.white54,
+                              size: 45,
+                            ),
+                            SizedBox(height: 15),
+                            Text(
+                              'Failed to load contacts',
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                          ],
+                        ),
                       ),
-                    )
-                  : ListView.builder(
-                      itemCount: displayedContacts.length,
-                      itemBuilder: (context, index) {
-                        final contact = displayedContacts[index];
-                        final name = contact['name']!;
-                        final phone = contact['phone']!;
+                    );
+                  }
 
-                        return Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 25,
-                                backgroundColor: Colors.deepPurple,
-                                child: Text(
-                                  name.isNotEmpty ? name[0].toUpperCase() : '?',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return Center(
+                      child: CircularProgressIndicator(color: primaryColor),
+                    );
+                  }
 
-                              SizedBox(width: 12),
-
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      name,
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-
-                                    SizedBox(height: 4),
-
-                                    Text(
-                                      phone,
-                                      style: TextStyle(
-                                        color: Colors.white54,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              IconButton(
-                                onPressed: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('Calling $name')),
-                                  );
-                                },
-                                icon: Icon(Icons.call, color: Colors.green),
-                              ),
-
-                              IconButton(
-                                onPressed: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text('Opening chat with $name'),
-                                    ),
-                                  );
-                                },
-                                icon: Icon(
-                                  Icons.chat_bubble_outline,
-                                  color: Colors.purpleAccent,
-                                ),
-                              ),
-                            ],
+                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.people_outline,
+                            color: Colors.white38,
+                            size: 55,
                           ),
-                        );
-                      },
-                    ),
+                          SizedBox(height: 12),
+                          Text(
+                            'No contacts available',
+                            style: TextStyle(color: Colors.white60),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  List<QueryDocumentSnapshot<Map<String, dynamic>>> contacts =
+                      snapshot.data!.docs.where((doc) {
+                        Map<String, dynamic> data = doc.data();
+
+                        String uid = (data['uid'] ?? doc.id).toString();
+
+                        if (uid == user.uid) return false;
+
+                        String name = (data['fullName'] ?? '').toString();
+
+                        String email = (data['email'] ?? '').toString();
+
+                        return name.toLowerCase().contains(searchQuery) ||
+                            email.toLowerCase().contains(searchQuery);
+                      }).toList();
+
+                  if (contacts.isEmpty) {
+                    return Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.search_off_rounded,
+                            color: Colors.white38,
+                            size: 50,
+                          ),
+                          SizedBox(height: 12),
+                          Text(
+                            searchQuery.isNotEmpty
+                                ? 'No matching contacts found'
+                                : 'No other users registered',
+                            style: TextStyle(color: Colors.white60),
+                          ),
+                        ],
+                      ),
+                    );
+                  }
+
+                  return ListView.builder(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    itemCount: contacts.length,
+
+                    itemBuilder: (context, index) {
+                      Map<String, dynamic> data = contacts[index].data();
+
+                      String uid = (data['uid'] ?? contacts[index].id)
+                          .toString();
+
+                      String name = (data['fullName'] ?? 'ChatFlow User')
+                          .toString();
+
+                      String email = (data['email'] ?? '').toString();
+
+                      return Container(
+                        margin: EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: cardColor,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Colors.white.withAlpha(10)),
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                          child: ListTile(
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 15,
+                              vertical: 8,
+                            ),
+
+                            leading: CircleAvatar(
+                              radius: 25,
+                              backgroundColor: primaryColor,
+                              child: Text(
+                                name.isNotEmpty ? name[0].toUpperCase() : 'U',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+
+                            title: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+
+                            subtitle: Text(
+                              email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white60,
+                                fontSize: 12,
+                              ),
+                            ),
+
+                            trailing: Icon(
+                              Icons.message_rounded,
+                              color: primaryColor,
+                            ),
+
+                            onTap: () {
+                              openChat(uid, name);
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ],
         ),

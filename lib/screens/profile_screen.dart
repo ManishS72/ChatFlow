@@ -1,365 +1,584 @@
-import 'dart:io';
+﻿import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'login_screen.dart';
+
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  ProfileScreen({super.key});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final ImagePicker picker = ImagePicker();
+  Color backgroundColor = Color(0xFF0B102B);
+  Color cardColor = Color(0xFF171D40);
+  Color primaryColor = Color(0xFF7C4DFF);
 
-  File? profileImage;
+  final ImagePicker imagePicker = ImagePicker();
 
-  String userName = 'Manish Kumar';
-  String userEmail = 'manish@gmail.com';
-  String phoneNumber = '+91 9876543210';
+  bool isUploading = false;
 
-  bool notificationsEnabled = true;
+  User? get currentUser => FirebaseAuth.instance.currentUser;
 
-  Future<void> pickProfileImage() async {
-    final XFile? image = await picker.pickImage(source: ImageSource.gallery);
+  // PICK AND UPLOAD PROFILE IMAGE
+  Future<void> changeProfilePicture() async {
+    if (isUploading) return;
 
-    if (image != null) {
+    try {
+      final XFile? image = await imagePicker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+      );
+
+      if (image == null || !mounted) return;
+
+      User? user = currentUser;
+
+      if (user == null) return;
+
       setState(() {
-        profileImage = File(image.path);
+        isUploading = true;
       });
+
+      File imageFile = File(image.path);
+
+      Reference storageReference = FirebaseStorage.instance
+          .ref()
+          .child('profile_images')
+          .child(user.uid)
+          .child('profile.jpg');
+
+      await storageReference.putFile(
+        imageFile,
+        SettableMetadata(contentType: 'image/jpeg'),
+      );
+
+      String imageUrl = await storageReference.getDownloadURL();
+
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .update({
+        'photoUrl': imageUrl,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      await user.updatePhotoURL(imageUrl);
+      await user.reload();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Profile picture updated successfully!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Profile picture upload failed: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isUploading = false;
+        });
+      }
     }
   }
 
-  void editProfile() {
-    final nameController = TextEditingController(text: userName);
-    final emailController = TextEditingController(text: userEmail);
-    final phoneController = TextEditingController(text: phoneNumber);
+  // LOGOUT
+  Future<void> logout() async {
+    try {
+      await FirebaseAuth.instance.signOut();
 
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: const Color(0xFF151B3D),
-          title: const Text(
-            'Edit Profile',
-            style: TextStyle(color: Colors.white),
-          ),
-          content: SingleChildScrollView(
+      if (!mounted) return;
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => LoginScreen()),
+        (route) => false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Logout failed: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    }
+  }
+
+  // EDIT PROFILE
+  Future<void> showEditProfile(Map<String, dynamic> data) async {
+    TextEditingController firstNameController = TextEditingController(
+      text: data['firstName'] ?? '',
+    );
+
+    TextEditingController lastNameController = TextEditingController(
+      text: data['lastName'] ?? '',
+    );
+
+    bool isSaving = false;
+
+    try {
+      await showDialog(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                backgroundColor: cardColor,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                title: Text(
+                  'Edit Profile',
+                  style: TextStyle(color: Colors.white),
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: firstNameController,
+                      style: TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        labelText: 'First Name',
+                        labelStyle: TextStyle(color: Colors.white60),
+                        filled: true,
+                        fillColor: backgroundColor,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 15),
+                    TextField(
+                      controller: lastNameController,
+                      style: TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        labelText: 'Last Name',
+                        labelStyle: TextStyle(color: Colors.white60),
+                        filled: true,
+                        fillColor: backgroundColor,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: isSaving
+                        ? null
+                        : () {
+                            Navigator.pop(dialogContext);
+                          },
+                    child: Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                    ),
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            String firstName =
+                                firstNameController.text.trim();
+
+                            String lastName =
+                                lastNameController.text.trim();
+
+                            if (firstName.isEmpty || lastName.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Please enter your full name'),
+                                ),
+                              );
+                              return;
+                            }
+
+                            User? user = currentUser;
+
+                            if (user == null) return;
+
+                            setDialogState(() {
+                              isSaving = true;
+                            });
+
+                            try {
+                              await FirebaseFirestore.instance
+                                  .collection('users')
+                                  .doc(user.uid)
+                                  .update({
+                                'firstName': firstName,
+                                'lastName': lastName,
+                                'fullName': '$firstName $lastName',
+                                'updatedAt':
+                                    FieldValue.serverTimestamp(),
+                              });
+
+                              await user.updateDisplayName(
+                                '$firstName $lastName',
+                              );
+
+                              if (!dialogContext.mounted) return;
+
+                              Navigator.pop(dialogContext);
+
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Profile updated successfully',
+                                    ),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              setDialogState(() {
+                                isSaving = false;
+                              });
+
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Profile update failed: $e'),
+                                ),
+                              );
+                            }
+                          },
+                    child: isSaving
+                        ? SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Text(
+                            'Save',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      firstNameController.dispose();
+      lastNameController.dispose();
+    }
+  }
+
+  // PROFILE ITEM
+  Widget profileItem({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
+    return Container(
+      margin: EdgeInsets.only(bottom: 15),
+      padding: EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: primaryColor, size: 25),
+          SizedBox(width: 15),
+          Expanded(
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _editField(nameController, 'Name'),
-                const SizedBox(height: 12),
-                _editField(emailController, 'Email'),
-                const SizedBox(height: 12),
-                _editField(phoneController, 'Phone'),
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: Colors.white60,
+                    fontSize: 12,
+                  ),
+                ),
+                SizedBox(height: 6),
+                SelectableText(
+                  value,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                  ),
+                ),
               ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (nameController.text.trim().isEmpty ||
-                    emailController.text.trim().isEmpty ||
-                    phoneController.text.trim().isEmpty) {
-                  return;
-                }
-
-                setState(() {
-                  userName = nameController.text.trim();
-                  userEmail = emailController.text.trim();
-                  phoneNumber = phoneController.text.trim();
-                });
-
-                Navigator.pop(context);
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
-    ).then((_) {
-      nameController.dispose();
-      emailController.dispose();
-      phoneController.dispose();
-    });
-  }
-
-  Widget _editField(TextEditingController controller, String hint) {
-    return TextField(
-      controller: controller,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: const TextStyle(color: Colors.white54),
-        enabledBorder: const UnderlineInputBorder(
-          borderSide: BorderSide(color: Colors.white24),
-        ),
+        ],
       ),
     );
   }
 
-  Widget profileOption({
-    required IconData icon,
-    required String title,
-    String? subtitle,
-    Color iconColor = Colors.purpleAccent,
-    Widget? trailing,
-    VoidCallback? onTap,
-  }) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: CircleAvatar(
-        backgroundColor: iconColor.withValues(alpha: 0.15),
-        child: Icon(icon, color: iconColor),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle,
-              style: const TextStyle(color: Colors.white54, fontSize: 12),
-            ),
-      trailing:
-          trailing ??
-          const Icon(Icons.arrow_forward_ios, color: Colors.white54, size: 16),
-      onTap: onTap,
-    );
-  }
-
-  void logout() {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          backgroundColor: const Color(0xFF151B3D),
-          title: const Text('Logout', style: TextStyle(color: Colors.white)),
-          content: const Text(
-            'Are you sure you want to logout?',
-            style: TextStyle(color: Colors.white70),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Logout will be connected with Firebase'),
+  // PROFILE PICTURE
+  Widget profilePicture(String name, String photoUrl) {
+    return Stack(
+      children: [
+        CircleAvatar(
+          radius: 60,
+          backgroundColor: primaryColor,
+          backgroundImage:
+              photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+          child: photoUrl.isEmpty
+              ? Text(
+                  name.isNotEmpty ? name[0].toUpperCase() : 'U',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 45,
+                    fontWeight: FontWeight.bold,
                   ),
-                );
-              },
-              child: const Text('Logout', style: TextStyle(color: Colors.red)),
+                )
+              : null,
+        ),
+        if (isUploading)
+          Positioned.fill(
+            child: CircleAvatar(
+              radius: 60,
+              backgroundColor: Colors.black54,
+              child: CircularProgressIndicator(
+                color: Colors.white,
+              ),
             ),
-          ],
-        );
-      },
+          ),
+        Positioned(
+          bottom: 0,
+          right: 0,
+          child: GestureDetector(
+            onTap: isUploading ? null : changeProfilePicture,
+            child: CircleAvatar(
+              radius: 20,
+              backgroundColor: primaryColor,
+              child: Icon(
+                Icons.camera_alt,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    User? user = currentUser;
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0B102B),
-
+      backgroundColor: backgroundColor,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B102B),
-        title: const Text(
+        backgroundColor: backgroundColor,
+        elevation: 0,
+        title: Text(
           'My Profile',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        actions: [
-          IconButton(
-            onPressed: editProfile,
-            icon: const Icon(Icons.edit, color: Colors.white),
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
           ),
-        ],
-      ),
-
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            const SizedBox(height: 15),
-
-            Stack(
-              children: [
-                CircleAvatar(
-                  radius: 55,
-                  backgroundColor: Colors.deepPurple,
-                  backgroundImage: profileImage != null
-                      ? FileImage(profileImage!)
-                      : null,
-                  child: profileImage == null
-                      ? const Icon(Icons.person, size: 60, color: Colors.white)
-                      : null,
-                ),
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: GestureDetector(
-                    onTap: pickProfileImage,
-                    child: Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: const BoxDecoration(
-                        color: Colors.purple,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.camera_alt,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 15),
-
-            Text(
-              userName,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 21,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 5),
-
-            Text(
-              userEmail,
-              style: const TextStyle(color: Colors.white54, fontSize: 13),
-            ),
-
-            const SizedBox(height: 15),
-
-            ElevatedButton.icon(
-              onPressed: editProfile,
-              icon: const Icon(Icons.edit, size: 16),
-              label: const Text('Edit Profile'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
-                foregroundColor: Colors.white,
-              ),
-            ),
-
-            const SizedBox(height: 25),
-
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Account',
-                style: TextStyle(
-                  color: Colors.purpleAccent,
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            profileOption(
-              icon: Icons.phone,
-              title: 'Phone Number',
-              subtitle: phoneNumber,
-              onTap: editProfile,
-            ),
-
-            profileOption(
-              icon: Icons.person_outline,
-              title: 'Personal Information',
-              subtitle: 'Manage your personal details',
-              onTap: editProfile,
-            ),
-
-            const Divider(color: Colors.white12, height: 25),
-
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Preferences',
-                style: TextStyle(
-                  color: Colors.purpleAccent,
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-
-            profileOption(
-              icon: Icons.notifications_outlined,
-              title: 'Notifications',
-              subtitle: 'Manage notifications',
-              trailing: Switch(
-                value: notificationsEnabled,
-                activeThumbColor: Colors.purpleAccent,
-                onChanged: (value) {
-                  setState(() {
-                    notificationsEnabled = value;
-                  });
-                },
-              ),
-            ),
-
-            profileOption(
-              icon: Icons.lock_outline,
-              title: 'Privacy & Security',
-              subtitle: 'Manage your privacy',
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Privacy settings coming soon')),
-                );
-              },
-            ),
-
-            profileOption(
-              icon: Icons.help_outline,
-              title: 'Help & Support',
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Help & Support coming soon')),
-                );
-              },
-            ),
-
-            const Divider(color: Colors.white12, height: 25),
-
-            profileOption(
-              icon: Icons.logout,
-              title: 'Logout',
-              iconColor: Colors.red,
-              onTap: logout,
-            ),
-
-            const SizedBox(height: 25),
-
-            const Text(
-              'ChatFlow v1.0.0',
-              style: TextStyle(color: Colors.white38, fontSize: 12),
-            ),
-
-            const SizedBox(height: 15),
-          ],
         ),
       ),
+      body: user == null
+          ? Center(
+              child: Text(
+                'Please login first',
+                style: TextStyle(color: Colors.white),
+              ),
+            )
+          : StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance
+                  .collection('users')
+                  .doc(user.uid)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Text(
+                      'Failed to load profile',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                  );
+                }
+
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Center(
+                    child: CircularProgressIndicator(
+                      color: primaryColor,
+                    ),
+                  );
+                }
+
+                if (!snapshot.hasData || !snapshot.data!.exists) {
+                  return Center(
+                    child: Text(
+                      'Profile not found',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                  );
+                }
+
+                Map<String, dynamic> data = snapshot.data!.data()!;
+
+                String name =
+                    (data['fullName'] ?? 'ChatFlow User').toString();
+
+                String email =
+                    (data['email'] ?? user.email ?? '').toString();
+
+                String photoUrl =
+                    (data['photoUrl'] ?? '').toString();
+
+                dynamic createdAt = data['createdAt'];
+
+                String joinedDate = 'Unknown';
+
+                if (createdAt is Timestamp) {
+                  DateTime date = createdAt.toDate();
+                  joinedDate = '${date.day}/${date.month}/${date.year}';
+                }
+
+                return SingleChildScrollView(
+                  padding: EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      SizedBox(height: 20),
+
+                      profilePicture(name, photoUrl),
+
+                      SizedBox(height: 20),
+
+                      Text(
+                        name,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+
+                      SizedBox(height: 8),
+
+                      Text(
+                        email,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white60,
+                          fontSize: 14,
+                        ),
+                      ),
+
+                      SizedBox(height: 35),
+
+                      profileItem(
+                        icon: Icons.person_outline,
+                        title: 'Full Name',
+                        value: name,
+                      ),
+
+                      profileItem(
+                        icon: Icons.email_outlined,
+                        title: 'Email Address',
+                        value: email,
+                      ),
+
+                      profileItem(
+                        icon: Icons.fingerprint,
+                        title: 'User ID',
+                        value: user.uid,
+                      ),
+
+                      profileItem(
+                        icon: Icons.calendar_month_outlined,
+                        title: 'Joined ChatFlow',
+                        value: joinedDate,
+                      ),
+
+                      SizedBox(height: 10),
+
+                      SizedBox(
+                        width: double.infinity,
+                        height: 55,
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            showEditProfile(data);
+                          },
+                          icon: Icon(
+                            Icons.edit,
+                            color: Colors.white,
+                          ),
+                          label: Text(
+                            'Edit Profile',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                            ),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primaryColor,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      SizedBox(height: 15),
+
+                      SizedBox(
+                        width: double.infinity,
+                        height: 55,
+                        child: OutlinedButton.icon(
+                          onPressed: logout,
+                          icon: Icon(
+                            Icons.logout,
+                            color: Colors.redAccent,
+                          ),
+                          label: Text(
+                            'Logout',
+                            style: TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 16,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: Colors.redAccent),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      SizedBox(height: 25),
+                    ],
+                  ),
+                );
+              },
+            ),
     );
   }
 }

@@ -1,284 +1,392 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-class CallsScreen extends StatefulWidget {
-  const CallsScreen({super.key});
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+class CallScreen extends StatefulWidget {
+  final String userName;
+  final String callId;
+
+  CallScreen({super.key, required this.userName, required this.callId});
 
   @override
-  State<CallsScreen> createState() => _CallsScreenState();
+  State<CallScreen> createState() => _CallScreenState();
 }
 
-class _CallsScreenState extends State<CallsScreen> {
-  final TextEditingController searchController = TextEditingController();
+class _CallScreenState extends State<CallScreen> {
+  RtcEngine? engine;
 
-  bool isSearching = false;
-  int selectedFilter = 0;
+  bool isMuted = false;
+  bool isSpeakerOn = true;
+  bool isCallEnded = false;
+  bool isInitializing = true;
 
-  final List<String> names = ['Akash', 'Simmi', 'Sangita', 'Nikhil', 'Shubham'];
+  String callStatus = 'Connecting...';
 
-  final List<String> callType = [
-    'Incoming',
-    'Outgoing',
-    'Missed',
-    'Outgoing',
-    'Incoming',
-  ];
+  Color backgroundColor = Color(0xFF0B102B);
+  Color cardColor = Color(0xFF171D40);
+  Color primaryColor = Color(0xFF7C4DFF);
 
-  final List<String> callTime = [
-    'Today, 10:30 AM',
-    'Yesterday, 8:45 PM',
-    '25 Dec, 6:20 PM',
-    'Today, 11:15 AM',
-    'Yesterday, 7:00 PM',
-  ];
+  // Replace with your actual Agora App ID.
+  String agoraAppId = 'YOUR_AGORA_APP_ID';
 
-  final List<String> textButton = ['All', 'Missed', 'Incoming', 'Outgoing'];
+  // Configure token according to your Agora project.
+  String agoraToken = '';
+
+  @override
+  void initState() {
+    super.initState();
+    initializeCall();
+  }
+
+  // INITIALIZE CALL
+  Future<void> initializeCall() async {
+    try {
+      User? user = FirebaseAuth.instance.currentUser;
+
+      if (user == null) {
+        throw Exception('User is not logged in');
+      }
+
+      DocumentSnapshot callDoc = await FirebaseFirestore.instance
+          .collection('calls')
+          .doc(widget.callId)
+          .get();
+
+      if (!callDoc.exists) {
+        throw Exception('Call request not found');
+      }
+
+      Map<String, dynamic> callData = callDoc.data() as Map<String, dynamic>;
+
+      if (callData['status'] == 'ended' || callData['status'] == 'rejected') {
+        throw Exception('Call is no longer available');
+      }
+
+      if (agoraAppId == 'YOUR_AGORA_APP_ID' || agoraAppId.isEmpty) {
+        throw Exception('Please configure your Agora App ID');
+      }
+
+      PermissionStatus permission = await Permission.microphone.request();
+
+      if (!permission.isGranted) {
+        throw Exception('Microphone permission denied');
+      }
+
+      RtcEngine rtcEngine = createAgoraRtcEngine();
+
+      engine = rtcEngine;
+
+      await rtcEngine.initialize(
+        RtcEngineContext(
+          appId: agoraAppId,
+          channelProfile: ChannelProfileType.channelProfileCommunication,
+        ),
+      );
+
+      await rtcEngine.enableAudio();
+
+      await rtcEngine.setEnableSpeakerphone(isSpeakerOn);
+
+      rtcEngine.registerEventHandler(
+        RtcEngineEventHandler(
+          onJoinChannelSuccess: (connection, elapsed) {
+            if (!mounted) return;
+
+            setState(() {
+              isInitializing = false;
+              callStatus = 'Waiting for other person...';
+            });
+          },
+
+          onUserJoined: (connection, remoteUid, elapsed) {
+            if (!mounted) return;
+
+            setState(() {
+              callStatus = 'Connected';
+            });
+          },
+
+          onUserOffline: (connection, remoteUid, reason) {
+            if (!mounted) return;
+
+            setState(() {
+              callStatus = 'Other person disconnected';
+            });
+          },
+
+          onError: (err, msg) {
+            if (!mounted) return;
+
+            setState(() {
+              isInitializing = false;
+              callStatus = 'Call error: $msg';
+            });
+          },
+        ),
+      );
+
+      await rtcEngine.joinChannel(
+        token: agoraToken,
+        channelId: widget.callId,
+        uid: 0,
+        options: ChannelMediaOptions(
+          clientRoleType: ClientRoleType.clientRoleBroadcaster,
+          publishMicrophoneTrack: true,
+          autoSubscribeAudio: true,
+          publishCameraTrack: false,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        isInitializing = false;
+        callStatus = 'Unable to connect';
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Call failed: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    }
+  }
+
+  // MUTE / UNMUTE
+  Future<void> toggleMute() async {
+    RtcEngine? rtcEngine = engine;
+
+    if (rtcEngine == null || isCallEnded) return;
+
+    bool newValue = !isMuted;
+
+    try {
+      await rtcEngine.muteLocalAudioStream(newValue);
+
+      if (mounted) {
+        setState(() {
+          isMuted = newValue;
+        });
+      }
+    } catch (e) {
+      debugPrint('Mute error: $e');
+    }
+  }
+
+  // SPEAKER ON / OFF
+  Future<void> toggleSpeaker() async {
+    RtcEngine? rtcEngine = engine;
+
+    if (rtcEngine == null || isCallEnded) return;
+
+    bool newValue = !isSpeakerOn;
+
+    try {
+      await rtcEngine.setEnableSpeakerphone(newValue);
+
+      if (mounted) {
+        setState(() {
+          isSpeakerOn = newValue;
+        });
+      }
+    } catch (e) {
+      debugPrint('Speaker error: $e');
+    }
+  }
+
+  // END CALL
+  Future<void> endCall() async {
+    if (isCallEnded) return;
+
+    isCallEnded = true;
+
+    try {
+      User? user = FirebaseAuth.instance.currentUser;
+
+      await engine?.leaveChannel();
+      await engine?.release();
+
+      engine = null;
+
+      if (user != null) {
+        await FirebaseFirestore.instance
+            .collection('calls')
+            .doc(widget.callId)
+            .set({
+              'status': 'ended',
+              'endedBy': user.uid,
+              'endedAt': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+      }
+    } catch (e) {
+      debugPrint('End call error: $e');
+    }
+
+    if (!mounted) return;
+
+    Navigator.pop(context);
+  }
 
   @override
   void dispose() {
-    searchController.dispose();
+    if (!isCallEnded) {
+      RtcEngine? rtcEngine = engine;
+      engine = null;
+
+      if (rtcEngine != null) {
+        unawaited(() async {
+          try {
+            await rtcEngine.leaveChannel();
+          } catch (e) {
+            debugPrint('Leave channel error: $e');
+          }
+
+          try {
+            await rtcEngine.release();
+          } catch (e) {
+            debugPrint('Release error: $e');
+          }
+        }());
+      }
+    }
+
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final filteredCallNames = names.where((name) {
-      final index = names.indexOf(name);
-
-      final matchesSearch = name.toLowerCase().contains(
-        searchController.text.toLowerCase(),
-      );
-
-      final matchesFilter =
-          selectedFilter == 0 ||
-          (selectedFilter == 1 && callType[index] == 'Missed') ||
-          (selectedFilter == 2 && callType[index] == 'Incoming') ||
-          (selectedFilter == 3 && callType[index] == 'Outgoing');
-
-      return matchesSearch && matchesFilter;
-    }).toList();
-
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Color(0xFF0B102B),
-        title: isSearching
-            ? Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      autofocus: true,
-                      controller: searchController,
-                      onChanged: (value) {
-                        setState(() {});
-                      },
-                      style: TextStyle(color: Colors.white),
-                      decoration: InputDecoration(
-                        hintText: "Search calls...",
-                        hintStyle: TextStyle(color: Colors.white70),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () {
-                      setState(() {
-                        isSearching = false;
-                        searchController.clear();
-                      });
-                    },
-                    icon: Icon(Icons.close, color: Colors.white),
-                  ),
-                ],
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    "Calls",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () {
-                      setState(() {
-                        isSearching = true;
-                      });
-                    },
-                    icon: Icon(Icons.search, color: Colors.white),
-                  ),
-                ],
-              ),
-      ),
-
-      backgroundColor: Color(0xFF0B102B),
-
+      backgroundColor: backgroundColor,
       body: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "Recent Calls",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+        child: Column(
+          children: [
+            SizedBox(height: 60),
+
+            Text(
+              'ChatFlow Voice Call',
+              style: TextStyle(color: Colors.white70, fontSize: 16),
+            ),
+
+            Spacer(),
+
+            CircleAvatar(
+              radius: 75,
+              backgroundColor: cardColor,
+              child: CircleAvatar(
+                radius: 65,
+                backgroundColor: primaryColor,
+                child: Text(
+                  widget.userName.isNotEmpty
+                      ? widget.userName[0].toUpperCase()
+                      : 'U',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 55,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
+            ),
 
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: List.generate(textButton.length, (index) {
-                  return TextButton(
-                    onPressed: () {
-                      setState(() {
-                        selectedFilter = index;
-                      });
-                    },
-                    child: Text(
-                      textButton[index],
-                      style: TextStyle(
-                        color: selectedFilter == index
-                            ? Colors.purple
-                            : Colors.white,
-                        fontSize: 15,
-                      ),
-                    ),
-                  );
-                }),
+            SizedBox(height: 30),
+
+            Text(
+              widget.userName,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            SizedBox(height: 15),
+
+            Text(
+              callStatus,
+              style: TextStyle(color: Colors.white60, fontSize: 16),
+              textAlign: TextAlign.center,
+            ),
+
+            if (isInitializing)
+              Padding(
+                padding: EdgeInsets.only(top: 20),
+                child: CircularProgressIndicator(color: primaryColor),
               ),
 
-              SizedBox(height: 12),
+            Spacer(),
 
-              Expanded(
-                child: filteredCallNames.isEmpty
-                    ? Center(
-                        child: Text(
-                          "No calls found",
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: filteredCallNames.length,
-                        itemBuilder: (context, index) {
-                          final name = filteredCallNames[index];
-                          final originalIndex = names.indexOf(name);
-                          final callTypes = callType[originalIndex];
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                callControl(
+                  icon: isMuted ? Icons.mic_off : Icons.mic,
+                  label: isMuted ? 'Unmute' : 'Mute',
+                  active: isMuted,
+                  onTap: toggleMute,
+                ),
 
-                          return Padding(
-                            padding: EdgeInsets.symmetric(vertical: 8),
-                            child: Row(
-                              children: [
-                                Stack(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 24,
-                                      backgroundColor: name == 'Alex'
-                                          ? Colors.deepPurple
-                                          : name == 'King'
-                                          ? Colors.blue
-                                          : name == 'Spider'
-                                          ? Colors.red
-                                          : name == 'Hulk'
-                                          ? Colors.green
-                                          : Colors.brown,
-                                      child: Text(
-                                        name[0],
-                                        style: TextStyle(color: Colors.white),
-                                      ),
-                                    ),
-                                    Positioned(
-                                      bottom: 0,
-                                      right: 0,
-                                      child: Container(
-                                        width: 12,
-                                        height: 12,
-                                        decoration: BoxDecoration(
-                                          color: Colors.green,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: Color(0xFF0B102B),
-                                            width: 2,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                callControl(
+                  icon: isSpeakerOn ? Icons.volume_up : Icons.headphones,
+                  label: isSpeakerOn ? 'Speaker On' : 'Speaker Off',
+                  active: isSpeakerOn,
+                  onTap: toggleSpeaker,
+                ),
+              ],
+            ),
 
-                                SizedBox(width: 12),
+            SizedBox(height: 50),
 
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      name,
-                                      style: TextStyle(
-                                        color: callTypes == 'Incoming'
-                                            ? Colors.green
-                                            : callTypes == 'Missed'
-                                            ? Colors.red
-                                            : Colors.white,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                    Text(
-                                      callTime[originalIndex],
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    Text(
-                                      callTypes,
-                                      style: TextStyle(
-                                        color: callTypes == 'Incoming'
-                                            ? Colors.green
-                                            : callTypes == 'Missed'
-                                            ? Colors.red
-                                            : Colors.white,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-
-                                Spacer(),
-
-                                IconButton(
-                                  onPressed: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text("Calling $name"),
-                                        backgroundColor: Colors.green,
-                                      ),
-                                    );
-                                  },
-                                  icon: Icon(
-                                    callTypes == 'Incoming'
-                                        ? Icons.call_received
-                                        : callTypes == 'Missed'
-                                        ? Icons.call_missed
-                                        : Icons.call_made,
-                                    color: callTypes == 'Incoming'
-                                        ? Colors.green
-                                        : Colors.red,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
+            GestureDetector(
+              onTap: endCall,
+              child: Container(
+                height: 70,
+                width: 70,
+                decoration: BoxDecoration(
+                  color: Colors.red,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.call_end, color: Colors.white, size: 35),
               ),
-            ],
-          ),
+            ),
+
+            SizedBox(height: 60),
+          ],
         ),
       ),
+    );
+  }
+
+  // CALL CONTROL BUTTON
+  Widget callControl({
+    required IconData icon,
+    required String label,
+    required bool active,
+    required Future<void> Function() onTap,
+  }) {
+    return Column(
+      children: [
+        GestureDetector(
+          onTap: onTap,
+          child: Container(
+            height: 60,
+            width: 60,
+            decoration: BoxDecoration(
+              color: active ? primaryColor : cardColor,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: Colors.white, size: 28),
+          ),
+        ),
+
+        SizedBox(height: 10),
+
+        Text(label, style: TextStyle(color: Colors.white70)),
+      ],
     );
   }
 }

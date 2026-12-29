@@ -1,267 +1,285 @@
-import 'package:chatflow/screens/forgot_screen.dart';
-import 'package:chatflow/screens/signup_screen.dart';
-import 'package:chatflow/screens/main_navigation_screen.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  LoginScreen({super.key});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _formkey = GlobalKey<FormState>();
-  final TextEditingController emailController = TextEditingController();
-  final TextEditingController passwordController = TextEditingController();
+  final formKey = GlobalKey<FormState>();
 
-  void login() async {
-    String email = emailController.text.trim();
-    String password = passwordController.text.trim();
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
 
-    if (email == " " || password == " ") {
-      print("Please fill all the details");
-    } else {
-      try {
-        FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
-      } on FirebaseAuthException catch (e) {
-        if (e.code == "user not found") {
-          print("no user found fir that email");
-        } else if (e.code == "wrong password") {
-          print("Wrong password provided for that user");
-        }
-      }
+  FirebaseAuth auth = FirebaseAuth.instance;
+
+  bool isPasswordVisible = false;
+  bool isLoading = false;
+
+  Color bgColor = Color(0xFF0B102B);
+  Color cardColor = Color(0xFF171D40);
+  Color purpleColor = Color(0xFF7C4DFF);
+
+  Future<void> loginUser() async {
+    if (!formKey.currentState!.validate()) {
+      return;
     }
+
+    if (isLoading) return;
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      String email = emailController.text.trim().toLowerCase();
+      String password = passwordController.text.trim();
+
+      UserCredential credential = await auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      if (credential.user != null && mounted) {
+        Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+      }
+    } on FirebaseAuthException catch (e) {
+      String message = 'Login failed. Please try again.';
+
+      if (e.code == 'user-not-found') {
+        message = 'Account not found.';
+      } else if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
+        message = 'Incorrect email or password.';
+      } else if (e.code == 'invalid-email') {
+        message = 'Enter a valid email address.';
+      } else if (e.code == 'too-many-requests') {
+        message = 'Too many attempts. Try again later.';
+      } else if (e.code == 'network-request-failed') {
+        message = 'Check your internet connection.';
+      }
+
+      showMessage(message);
+    } catch (e) {
+      showMessage('Something went wrong.');
+      debugPrint('Login error: $e');
+    }
+
+    if (mounted) {
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  void showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: purpleColor),
+    );
+  }
+
+  Widget buildInputField({
+    required String hint,
+    required TextEditingController controller,
+    required IconData icon,
+    TextInputType keyboardType = TextInputType.text,
+    bool isPassword = false,
+    String? Function(String?)? validator,
+  }) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: keyboardType,
+      obscureText: isPassword && !isPasswordVisible,
+      validator: validator,
+      style: TextStyle(color: Colors.white),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(color: Colors.white54),
+        prefixIcon: Icon(icon, color: Color(0xFF9B7BFF)),
+        suffixIcon: isPassword
+            ? IconButton(
+                icon: Icon(
+                  isPasswordVisible ? Icons.visibility : Icons.visibility_off,
+                  color: Colors.white54,
+                ),
+                onPressed: () {
+                  setState(() {
+                    isPasswordVisible = !isPasswordVisible;
+                  });
+                },
+              )
+            : null,
+        filled: true,
+        fillColor: cardColor,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: purpleColor, width: 1.5),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: bgColor,
       body: SafeArea(
-        child: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(color: Color(0xFF0B102B)),
-          child: Padding(
-            padding: const EdgeInsets.only(top: 95, right: 20, left: 20),
-            child: SingleChildScrollView(
-              child: Form(
-                key: _formkey,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                      Icon(
-                      Icons.chat_bubble_rounded,
-                      color: Colors.purple,
-                      size: 60,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(24),
+            child: Form(
+              key: formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Icon(
+                    Icons.chat_bubble_rounded,
+                    size: 75,
+                    color: Color(0xFF9B7BFF),
+                  ),
+
+                  SizedBox(height: 16),
+
+                  Text(
+                    'ChatFlow',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
                     ),
+                  ),
 
-                     SizedBox(height: 16),
+                  SizedBox(height: 8),
 
-                     RichText(text: TextSpan(
-                      children: [
-                        TextSpan(
-                          text: "Chat",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize:32,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                  Text(
+                    'Welcome back! Login to continue chatting.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white70, fontSize: 15),
+                  ),
 
-                        TextSpan(
-                          text:"Flow",
-                          style: TextStyle(
-                            color: Colors.purple,
-                            fontSize:32,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                     ),
-                    ),
+                  SizedBox(height: 40),
 
-                    const SizedBox(height: 16),
+                  buildInputField(
+                    hint: 'Email Address',
+                    controller: emailController,
+                    icon: Icons.email_outlined,
+                    keyboardType: TextInputType.emailAddress,
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Please enter your email';
+                      }
 
-                    const Text(
-                      "Connect. Chat. Share",
-                      style: TextStyle(color: Colors.grey, fontSize: 16),
-                    ),
+                      if (!RegExp(
+                        r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                      ).hasMatch(value.trim())) {
+                        return 'Enter a valid email';
+                      }
 
-                    const SizedBox(height: 40),
+                      return null;
+                    },
+                  ),
 
-                    TextFormField(
-                      style: TextStyle(color: Colors.white),
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(
-                          Icons.email,
-                          size: 30,
-                          color: Colors.white,
-                        ),
-                        labelText: "Enter your email",
-                        labelStyle: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: const BorderSide(color: Colors.purple),
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return "Please Enter your email";
-                        }
+                  SizedBox(height: 18),
 
-                        if (!value.contains("@")) {
-                          return null;
-                        }
+                  buildInputField(
+                    hint: 'Password',
+                    controller: passwordController,
+                    icon: Icons.lock_outline,
+                    isPassword: true,
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return 'Please enter your password';
+                      }
+
+                      return null;
+                    },
+                  ),
+
+                  SizedBox(height: 10),
+
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () {
+                        Navigator.pushNamed(context, '/forgot-password');
                       },
-                    ),
-
-                    const SizedBox(height: 30),
-
-                    TextFormField(
-                      style: TextStyle(color: Colors.white),
-                      obscureText: true,
-                      controller: passwordController,
-                      decoration: InputDecoration(
-                        suffixIcon: IconButton(
-                          onPressed: () {},
-                          icon: const Icon(
-                            Icons.visibility_off,
-                            color: Colors.white,
-                            size: 30,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: const BorderSide(color: Colors.purple),
-                        ),
-                        labelText: "Password",
-                        labelStyle: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return "Please your password";
-                        }
-                        if (value.length < 6) {
-                          return "Password must be 6 characters";
-                        }
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => ForgotScreen(),
-                            ),
-                          );
-                        },
-                        child: const Text(
-                          "Forgot Password",
-                          style: TextStyle(
-                            color: Colors.purple,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                      child: Text(
+                        'Forgot Password?',
+                        style: TextStyle(color: Color(0xFF9B7BFF)),
                       ),
                     ),
+                  ),
 
-                    const SizedBox(height: 10),
+                  SizedBox(height: 20),
 
-                    SizedBox(
-                      width: double.infinity,
-                      height: 55,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          if (_formkey.currentState!.validate()) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text("Login Successful")),
-                            );
-                          }
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => MainNavigationScreen(),
-                            ),
-                          );
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.purple,
-                        ),
-                        child: const Text(
-                          "LogIn",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 23,
-                            fontWeight: FontWeight.bold,
-                          ),
+                  SizedBox(
+                    height: 55,
+                    child: ElevatedButton(
+                      onPressed: isLoading ? null : loginUser,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: purpleColor,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text(
-                          "Don't have an account?",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-
-                        TextButton(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => SignupScreen(),
+                      child: isLoading
+                          ? SizedBox(
+                              height: 24,
+                              width: 24,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2.5,
                               ),
-                            );
-                          },
-                          child: const Text(
-                            "Sign Up",
-                            style: TextStyle(
-                              color: Colors.purple,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                            )
+                          : Text(
+                              'LOGIN',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
+                    ),
+                  ),
+
+                  SizedBox(height: 25),
+
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        "Don't have an account? ",
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.pushNamed(context, '/signup');
+                        },
+                        child: Text(
+                          'Sign Up',
+                          style: TextStyle(
+                            color: Color(0xFF9B7BFF),
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),

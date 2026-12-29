@@ -1,348 +1,399 @@
-import 'package:chatflow/screens/login_screen.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:chatflow/screens/main_navigation_screen.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class SignupScreen extends StatefulWidget {
-  const SignupScreen({super.key});
+  SignupScreen({super.key});
 
   @override
   State<SignupScreen> createState() => _SignupScreenState();
 }
 
 class _SignupScreenState extends State<SignupScreen> {
-  final TextEditingController fnameController = TextEditingController();
-  final TextEditingController lnameController = TextEditingController();
-  final TextEditingController emailController = TextEditingController();
-  final TextEditingController passwordController = TextEditingController();
-  final TextEditingController cpasswordController = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
+  final formKey = GlobalKey<FormState>();
 
-  void createAccount() async {
-    String fname = fnameController.text.trim();
-    String lname = lnameController.text.trim();
-    String email = emailController.text.trim();
-    String password = passwordController.text.trim();
-    String cpassword = cpasswordController.text.trim();
+  final fnameController = TextEditingController();
+  final lnameController = TextEditingController();
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+  final cpasswordController = TextEditingController();
 
-    if (email == "" || password == "" || cpassword == "") {
-      print("Please fill all the details!");
-    } else if (password != cpassword) {
-      print("Password do not match!");
-    } else {
-      try {
-        UserCredential userCredential = await FirebaseAuth.instance
-            .createUserWithEmailAndPassword(email: email, password: password);
+  FirebaseAuth auth = FirebaseAuth.instance;
+  FirebaseFirestore firestore = FirebaseFirestore.instance;
 
-        if (userCredential.user != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text("Account created successfully!"),
-              backgroundColor: Colors.green,
-            ),
-          );
-          Navigator.pop(context);
-        }
-        print("User created!");
-      } on FirebaseAuthException catch (ex) {
-        if (ex.code == 'weak-password') {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text("Password is week"),
-              backgroundColor: Colors.blue,
-            ),
-          );
-        }
-        print(ex.code.toString());
-      }
+  bool isLoading = false;
+  bool obscurePassword = true;
+  bool obscureConfirmPassword = true;
+
+  Color primaryColor = Color(0xFF7C4DFF);
+  Color backgroundColor = Color(0xFF0B102B);
+  Color cardColor = Color(0xFF171D40);
+
+     void createAccount() async {
+    if (!formKey.currentState!.validate()) {
+      return;
     }
+
+    if (isLoading) return;
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      String fname = fnameController.text.trim();
+      String lname = lnameController.text.trim();
+      String email = emailController.text.trim().toLowerCase();
+      String password = passwordController.text;
+
+      // Create Firebase Authentication account
+      UserCredential credential = await auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      User? user = credential.user;
+
+      if (user == null) {
+        throw Exception('Account creation failed');
+      }
+
+      // Update user display name
+      await user.updateDisplayName('$fname $lname');
+
+      // Save user details in Firestore
+      await firestore.collection('users').doc(user.uid).set({
+        'uid': user.uid,
+        'firstName': fname,
+        'lastName': lname,
+        'fullName': '$fname $lname',
+        'email': email,
+        'photoUrl': null,
+        'isOnline': true,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Account created successfully!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+    } on FirebaseAuthException catch (e) {
+      String message = 'Account creation failed.';
+
+      if (e.code == 'email-already-in-use') {
+        message = 'Email is already registered.';
+      } else if (e.code == 'weak-password') {
+        message = 'Please choose a stronger password.';
+      } else if (e.code == 'invalid-email') {
+        message = 'Enter a valid email address.';
+      } else if (e.code == 'network-request-failed') {
+        message = 'Check your internet connection.';
+      }
+
+      showMessage(message);
+    } on FirebaseException catch (e) {
+      showMessage('Firestore error: ${e.message ?? e.code}');
+    } catch (e) {
+      showMessage('Something went wrong.');
+      debugPrint('Signup error: $e');
+    }
+
+    if (mounted) {
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  void showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
+    );
+  }
+
+  Widget buildTextField({
+    required String hint,
+    required TextEditingController controller,
+    required IconData icon,
+    bool isPassword = false,
+    bool isConfirmPassword = false,
+    TextInputType keyboardType = TextInputType.text,
+    String? Function(String?)? validator,
+  }) {
+    bool isObscured = false;
+
+    if (isPassword) {
+      isObscured = obscurePassword;
+    } else if (isConfirmPassword) {
+      isObscured = obscureConfirmPassword;
+    }
+
+    return TextFormField(
+      controller: controller,
+      keyboardType: keyboardType,
+      obscureText: isObscured,
+      validator: validator,
+      enabled: !isLoading,
+      style: TextStyle(color: Colors.white),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(color: Colors.white54),
+        prefixIcon: Icon(icon, color: primaryColor),
+        suffixIcon: isPassword || isConfirmPassword
+            ? IconButton(
+                icon: Icon(
+                  isObscured ? Icons.visibility_off : Icons.visibility,
+                  color: Colors.white54,
+                ),
+                onPressed: () {
+                  setState(() {
+                    if (isPassword) {
+                      obscurePassword = !obscurePassword;
+                    } else {
+                      obscureConfirmPassword = !obscureConfirmPassword;
+                    }
+                  });
+                },
+              )
+            : null,
+        filled: true,
+        fillColor: cardColor,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: primaryColor, width: 1.5),
+        ),
+      ),
+    );
+  }
+
+  Widget buildLabel(String label) {
+    return Text(
+      label,
+      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500),
+    );
+  }
+
+  @override
+  void dispose() {
+    fnameController.dispose();
+    lnameController.dispose();
+    emailController.dispose();
+    passwordController.dispose();
+    cpasswordController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: backgroundColor,
       body: SafeArea(
-        child: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(color: Color(0xFF0B102B)),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: SingleChildScrollView(
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  children: [
-                    const Icon(
-                      Icons.chat_bubble_rounded,
-                      color: Colors.purple,
-                      size: 90,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(24),
+          child: Form(
+            key: formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: 30),
+
+                Center(
+                  child: Icon(
+                    Icons.chat_bubble_rounded,
+                    size: 65,
+                    color: primaryColor,
+                  ),
+                ),
+
+                SizedBox(height: 20),
+
+                Center(
+                  child: Text(
+                    'Create Account',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
                     ),
+                  ),
+                ),
 
-                    const SizedBox(height: 20),
+                SizedBox(height: 8),
 
-                    const Text(
-                      "Create an Account",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
+                Center(
+                  child: Text(
+                    'Join ChatFlow and connect with friends',
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                ),
+
+                SizedBox(height: 35),
+
+                buildLabel('First Name'),
+                SizedBox(height: 8),
+
+                buildTextField(
+                  hint: 'Enter first name',
+                  controller: fnameController,
+                  icon: Icons.person_outline,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter first name';
+                    }
+                    return null;
+                  },
+                ),
+
+                SizedBox(height: 18),
+
+                buildLabel('Last Name'),
+                SizedBox(height: 8),
+
+                buildTextField(
+                  hint: 'Enter last name',
+                  controller: lnameController,
+                  icon: Icons.person_outline,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter last name';
+                    }
+                    return null;
+                  },
+                ),
+
+                SizedBox(height: 18),
+
+                buildLabel('Email'),
+                SizedBox(height: 8),
+
+                buildTextField(
+                  hint: 'Enter email address',
+                  controller: emailController,
+                  icon: Icons.email_outlined,
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter email';
+                    }
+
+                    if (!RegExp(
+                      r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                    ).hasMatch(value.trim())) {
+                      return 'Enter a valid email';
+                    }
+
+                    return null;
+                  },
+                ),
+
+                SizedBox(height: 18),
+
+                buildLabel('Password'),
+                SizedBox(height: 8),
+
+                buildTextField(
+                  hint: 'Create password',
+                  controller: passwordController,
+                  icon: Icons.lock_outline,
+                  isPassword: true,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Please enter password';
+                    }
+
+                    if (value.length < 6) {
+                      return 'Minimum 6 characters required';
+                    }
+
+                    return null;
+                  },
+                ),
+
+                SizedBox(height: 18),
+
+                buildLabel('Confirm Password'),
+                SizedBox(height: 8),
+
+                buildTextField(
+                  hint: 'Confirm password',
+                  controller: cpasswordController,
+                  icon: Icons.lock_outline,
+                  isConfirmPassword: true,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Please confirm password';
+                    }
+
+                    if (value != passwordController.text) {
+                      return 'Passwords do not match';
+                    }
+
+                    return null;
+                  },
+                ),
+
+                SizedBox(height: 30),
+
+                SizedBox(
+                  width: double.infinity,
+                  height: 55,
+                  child: ElevatedButton(
+                    onPressed: isLoading ? null : createAccount,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-
-                    const SizedBox(height: 5),
-
-                    const Text(
-                      "Join ChatFlow and connect with friends",
-                      style: TextStyle(color: Colors.grey, fontSize: 15),
-                    ),
-
-                    const SizedBox(height: 25),
-
-                    TextFormField(
-                      style: TextStyle(color: Colors.white),
-                      controller: fnameController,
-                      decoration: InputDecoration(
-                        labelText: "First Name",
-                        labelStyle: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        prefixIcon: const Icon(
-                          Icons.person,
-                          size: 30,
-                          color: Colors.white,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: const BorderSide(color: Colors.purple),
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return "Please enter your first name";
-                        }
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 25),
-
-                    TextFormField(
-                      style: TextStyle(color: Colors.white),
-                      controller: lnameController,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(
-                          Icons.person,
-                          size: 30,
-                          color: Colors.white,
-                        ),
-                        labelText: "Last Name",
-                        labelStyle: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: const BorderSide(color: Colors.purple),
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return "Please enter your last name";
-                        }
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 25),
-
-                    TextFormField(
-                      style: TextStyle(color: Colors.white),
-                      controller: emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(
-                          Icons.email,
-                          size: 30,
-                          color: Colors.white,
-                        ),
-                        labelText: "Email",
-                        labelStyle: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: const BorderSide(color: Colors.purple),
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return "please enter your email";
-                        }
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 30),
-
-                    TextFormField(
-                      style: TextStyle(color: Colors.white),
-                      controller: passwordController,
-                      obscureText: true,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(
-                          Icons.lock,
-                          size: 30,
-                          color: Colors.white,
-                        ),
-                        suffixIcon: IconButton(
-                          onPressed: () {},
-                          icon: const Icon(
-                            Icons.visibility_off,
-                            size: 30,
-                            color: Colors.white,
-                          ),
-                        ),
-                        labelText: "Password",
-                        labelStyle: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: const BorderSide(color: Colors.purple),
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return "Please enter your password";
-                        }
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 25),
-
-                    TextFormField(
-                      style: TextStyle(color: Colors.white),
-                      controller: cpasswordController,
-                      obscureText: true,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(
-                          Icons.lock,
-                          size: 30,
-                          color: Colors.white,
-                        ),
-                        suffixIcon: IconButton(
-                          onPressed: () {},
-                          icon: const Icon(
-                            Icons.visibility_off,
-                            size: 30,
-                            color: Colors.white,
-                          ),
-                        ),
-                        labelText: "Confirm Password",
-                        labelStyle: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: BorderSide(color: Colors.purple),
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return "Please enter your confirm password";
-                        }
-                        if (passwordController.text !=
-                            cpasswordController.text) {
-                          return "Password do not matches";
-                        }
-                        return null;
-                      },
-                    ),
-
-                    SizedBox(height: 30),
-
-                    SizedBox(
-                      width: double.infinity,
-                      height: 55,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          if (_formKey.currentState!.validate()) {   
-                            createAccount();
-                          }
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.purple,
-                        ),
-                        child: Text(
-                          "Register",
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ),
-                    ),
-
-                    SizedBox(height: 20),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          "Already have an account?",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => LoginScreen(),
-                              ),
-                            );
-                          },
-                          child: Text(
-                            "Login",
+                    child: isLoading
+                        ? SizedBox(
+                            height: 24,
+                            width: 24,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.5,
+                            ),
+                          )
+                        : Text(
+                            'Create Account',
                             style: TextStyle(
-                              color: Colors.purple,
-                              fontSize: 20,
+                              fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+
+                SizedBox(height: 20),
+
+                Center(
+                  child: TextButton(
+                    onPressed: isLoading
+                        ? null
+                        : () {
+                            Navigator.pushReplacementNamed(context, '/login');
+                          },
+                    child: Text(
+                      'Already have an account? Login',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                  ),
+                ),
+
+                SizedBox(height: 20),
+              ],
             ),
           ),
         ),

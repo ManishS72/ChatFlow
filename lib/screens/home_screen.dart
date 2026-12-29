@@ -1,92 +1,266 @@
-import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:chatflow/pages/add_story_page.dart';
-import 'package:chatflow/screens/story_viewer_screen.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'login_screen.dart';
 import 'chat_screen.dart';
+import 'calls_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final List<String> names = [
-    'My Story',
-    'Rohit',
-    'Alok',
-    'Abhishek',
-    'Tushar',
-    'Avinash',
-    'Momo',
-  ];
+  Color backgroundColor = Color(0xFF0B102B);
+  Color cardColor = Color(0xFF171D40);
+  Color primaryColor = Color(0xFF7C4DFF);
+
+  TextEditingController searchController = TextEditingController();
 
   String searchQuery = '';
-  File? myStoryImage;
 
-  Future<void> openMyStory() async {
-    if (myStoryImage == null) {
-      final image = await Navigator.push<File>(
-        context,
-        MaterialPageRoute(builder: (context) => AddStoryPage()),
+  User? get currentUser => FirebaseAuth.instance.currentUser;
+
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+  incomingCallSubscription;
+
+  bool showingIncomingCall = false;
+  Set<String> handledCallIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    listenIncomingCalls();
+  }
+
+  // INCOMING CALL LISTENER
+  void listenIncomingCalls() {
+    User? user = currentUser;
+
+    if (user == null) return;
+
+    incomingCallSubscription = FirebaseFirestore.instance
+        .collection('calls')
+        .where('receiverId', isEqualTo: user.uid)
+        .where('status', isEqualTo: 'ringing')
+        .snapshots()
+        .listen(
+          (snapshot) {
+            if (!mounted || snapshot.docs.isEmpty) return;
+
+            if (showingIncomingCall) return;
+
+            for (var call in snapshot.docs) {
+              if (handledCallIds.contains(call.id)) continue;
+
+              handledCallIds.add(call.id);
+
+              Map<String, dynamic> data = call.data();
+
+              showIncomingCallDialog(
+                callId: call.id,
+                callerName: (data['callerName'] ?? 'ChatFlow User').toString(),
+              );
+
+              break;
+            }
+          },
+          onError: (error) {
+            debugPrint('Incoming call listener error: $error');
+          },
+        );
+  }
+
+  // INCOMING CALL DIALOG
+  Future<void> showIncomingCallDialog({
+    required String callId,
+    required String callerName,
+  }) async {
+    if (!mounted || showingIncomingCall) return;
+
+    showingIncomingCall = true;
+
+    bool? result;
+
+    try {
+      result = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          return AlertDialog(
+            backgroundColor: cardColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+
+            title: Text(
+              'Incoming Voice Call',
+              style: TextStyle(color: Colors.white),
+            ),
+
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(
+                  radius: 35,
+                  backgroundColor: primaryColor,
+                  child: Icon(Icons.call, color: Colors.white, size: 30),
+                ),
+
+                SizedBox(height: 15),
+
+                Text(
+                  '$callerName is calling you',
+                  style: TextStyle(color: Colors.white70),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext, false);
+                },
+                child: Text(
+                  'Reject',
+                  style: TextStyle(color: Colors.redAccent),
+                ),
+              ),
+
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green,
+                  foregroundColor: Colors.white,
+                ),
+
+                onPressed: () {
+                  Navigator.pop(dialogContext, true);
+                },
+
+                icon: Icon(Icons.call),
+                label: Text('Accept'),
+              ),
+            ],
+          );
+        },
       );
+    } catch (e) {
+      debugPrint('Incoming call dialog error: $e');
+    }
 
-      if (!mounted || image == null) return;
+    if (!mounted) return;
 
-      setState(() {
-        myStoryImage = image;
-      });
+    try {
+      DocumentReference callRef = FirebaseFirestore.instance
+          .collection('calls')
+          .doc(callId);
 
-      Navigator.push(
+      DocumentSnapshot callSnapshot = await callRef.get();
+
+      if (!callSnapshot.exists) return;
+
+      Map<String, dynamic> callData =
+          callSnapshot.data() as Map<String, dynamic>;
+
+      if (callData['status'] != 'ringing') return;
+
+      if (result == true) {
+        await callRef.update({
+          'status': 'accepted',
+          'acceptedAt': FieldValue.serverTimestamp(),
+        });
+
+        if (!mounted) return;
+
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) =>
+                CallScreen(userName: callerName, callId: callId),
+          ),
+        );
+      } else {
+        await callRef.update({
+          'status': 'rejected',
+          'endedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    } catch (e) {
+      debugPrint('Call action failed: $e');
+    } finally {
+      showingIncomingCall = false;
+    }
+  }
+
+  // LOGOUT
+  Future<void> logout() async {
+    try {
+      await FirebaseAuth.instance.signOut();
+
+      if (!mounted) return;
+
+      Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(
-          builder: (context) =>
-              StoryViewerScreen(image: image, username: 'My Story'),
-        ),
+        MaterialPageRoute(builder: (context) => LoginScreen()),
+        (route) => false,
       );
-    } else {
-      Navigator.push(
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(
         context,
-        MaterialPageRoute(
-          builder: (context) =>
-              StoryViewerScreen(image: myStoryImage!, username: 'My Story'),
-        ),
-      );
+      ).showSnackBar(SnackBar(content: Text('Logout failed: $e')));
     }
   }
 
   @override
+  void dispose() {
+    searchController.dispose();
+    incomingCallSubscription?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final filteredNames = names
-        .where((name) => name != 'My Story')
-        .where((name) => name.toLowerCase().contains(searchQuery.toLowerCase()))
-        .toList();
+    User? user = currentUser;
+
+    if (user == null) {
+      return Scaffold(
+        backgroundColor: backgroundColor,
+        body: Center(
+          child: Text(
+            'Please login first',
+            style: TextStyle(color: Colors.white),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
-      backgroundColor: Color(0xFF0B102B),
+      backgroundColor: backgroundColor,
 
       appBar: AppBar(
-        backgroundColor: Color(0xFF111936),
+        backgroundColor: backgroundColor,
         elevation: 0,
-        automaticallyImplyLeading: false,
 
         title: Row(
           children: [
-            Icon(
-              Icons.chat_bubble_rounded,
-              color: Colors.purpleAccent,
-              size: 32,
-            ),
+            Icon(Icons.chat_bubble_rounded, color: primaryColor, size: 28),
+
             SizedBox(width: 10),
+
             Text(
               'ChatFlow',
               style: TextStyle(
                 color: Colors.white,
-                fontSize: 23,
                 fontWeight: FontWeight.bold,
+                fontSize: 22,
               ),
             ),
           ],
@@ -94,336 +268,241 @@ class _HomeScreenState extends State<HomeScreen> {
 
         actions: [
           IconButton(
-            onPressed: () {},
-            icon: Icon(Icons.camera_alt_outlined, color: Colors.white),
+            onPressed: logout,
+            icon: Icon(Icons.logout_rounded, color: Colors.white70),
+            tooltip: 'Logout',
           ),
-          IconButton(
-            onPressed: () {},
-            icon: Icon(Icons.more_vert, color: Colors.white),
-          ),
-          SizedBox(width: 5),
         ],
       ),
 
-      body: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-
+      body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Search Bar
-            Container(
-              decoration: BoxDecoration(
-                color: Color(0xFF192440),
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: Colors.white10),
-              ),
+            Padding(
+              padding: EdgeInsets.all(20),
 
-              child: TextField(
-                onChanged: (value) {
-                  setState(() {
-                    searchQuery = value;
-                  });
-                },
-
-                style: TextStyle(color: Colors.white, fontSize: 14),
-
-                decoration: InputDecoration(
-                  hintText: 'Search chats...',
-                  hintStyle: TextStyle(color: Colors.white54, fontSize: 14),
-                  prefixIcon: Icon(Icons.search, color: Colors.purpleAccent),
-                  border: InputBorder.none,
-                  contentPadding: EdgeInsets.symmetric(vertical: 15),
-                ),
-              ),
-            ),
-
-            SizedBox(height: 25),
-
-            // Stories Heading
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Online Stories',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Welcome to ChatFlow 👋',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
 
-                Text(
-                  'View all',
-                  style: TextStyle(color: Colors.purpleAccent, fontSize: 13),
-                ),
-              ],
+                  SizedBox(height: 8),
+
+                  Text(
+                    'Connect and chat with your friends',
+                    style: TextStyle(color: Colors.white60, fontSize: 14),
+                  ),
+
+                  SizedBox(height: 25),
+
+                  TextField(
+                    controller: searchController,
+
+                    onChanged: (value) {
+                      setState(() {
+                        searchQuery = value.toLowerCase().trim();
+                      });
+                    },
+
+                    style: TextStyle(color: Colors.white),
+
+                    decoration: InputDecoration(
+                      hintText: 'Search people...',
+                      hintStyle: TextStyle(color: Colors.white54),
+
+                      prefixIcon: Icon(Icons.search, color: primaryColor),
+
+                      suffixIcon: searchQuery.isNotEmpty
+                          ? IconButton(
+                              onPressed: () {
+                                searchController.clear();
+
+                                setState(() {
+                                  searchQuery = '';
+                                });
+                              },
+                              icon: Icon(Icons.close, color: Colors.white54),
+                            )
+                          : null,
+
+                      filled: true,
+                      fillColor: cardColor,
+
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(15),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
 
-            SizedBox(height: 18),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
 
-            // Stories List
-            SizedBox(
-              height: 110,
+              child: Text(
+                'People on ChatFlow',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
 
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: names.length,
+            SizedBox(height: 15),
 
-                itemBuilder: (context, index) {
-                  bool isMyStory = index == 0;
+            Expanded(
+              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: FirebaseFirestore.instance
+                    .collection('users')
+                    .snapshots(),
 
-                  return GestureDetector(
-                    onTap: isMyStory ? openMyStory : null,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text(
+                        'Something went wrong',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    );
+                  }
 
-                    child: Padding(
-                      padding: EdgeInsets.only(right: 17),
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return Center(
+                      child: CircularProgressIndicator(color: primaryColor),
+                    );
+                  }
 
-                      child: Column(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(3),
+                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                    return Center(
+                      child: Text(
+                        'No users found',
+                        style: TextStyle(color: Colors.white60),
+                      ),
+                    );
+                  }
 
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                colors: isMyStory
-                                    ? [Colors.grey, Colors.grey.shade600]
-                                    : [
-                                        Colors.purpleAccent,
-                                        Colors.blueAccent,
-                                        Colors.pinkAccent,
-                                      ],
+                  List<QueryDocumentSnapshot<Map<String, dynamic>>> users =
+                      snapshot.data!.docs.where((doc) {
+                        Map<String, dynamic> data = doc.data();
+
+                        String uid = (data['uid'] ?? doc.id).toString();
+
+                        if (uid == user.uid) return false;
+
+                        String name = (data['fullName'] ?? '').toString();
+
+                        String email = (data['email'] ?? '').toString();
+
+                        return name.toLowerCase().contains(searchQuery) ||
+                            email.toLowerCase().contains(searchQuery);
+                      }).toList();
+
+                  if (users.isEmpty) {
+                    return Center(
+                      child: Text(
+                        'No matching users found',
+                        style: TextStyle(color: Colors.white60),
+                      ),
+                    );
+                  }
+
+                  return ListView.builder(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+
+                    itemCount: users.length,
+
+                    itemBuilder: (context, index) {
+                      Map<String, dynamic> data = users[index].data();
+
+                      String uid = (data['uid'] ?? users[index].id).toString();
+
+                      String name = (data['fullName'] ?? 'ChatFlow User')
+                          .toString();
+
+                      String email = (data['email'] ?? '').toString();
+
+                      return Container(
+                        margin: EdgeInsets.only(bottom: 12),
+
+                        decoration: BoxDecoration(
+                          color: cardColor,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+
+                        child: Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+
+                          child: ListTile(
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 15,
+                              vertical: 8,
+                            ),
+
+                            leading: CircleAvatar(
+                              radius: 25,
+                              backgroundColor: primaryColor,
+
+                              child: Text(
+                                name.isNotEmpty ? name[0].toUpperCase() : 'U',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
 
-                            child: CircleAvatar(
-                              radius: 32,
-                              backgroundColor: Color(0xFF222D4D),
-
-                              backgroundImage: isMyStory && myStoryImage != null
-                                  ? FileImage(myStoryImage!)
-                                  : null,
-
-                              child: isMyStory && myStoryImage != null
-                                  ? null
-                                  : Text(
-                                      names[index][0],
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
+                            title: Text(
+                              name,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
 
-                          SizedBox(height: 8),
-
-                          Text(
-                            names[index],
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
+                            subtitle: Text(
+                              email,
+                              style: TextStyle(
+                                color: Colors.white60,
+                                fontSize: 12,
+                              ),
                             ),
+
+                            trailing: Icon(
+                              Icons.chat_rounded,
+                              color: primaryColor,
+                            ),
+
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => ChatScreen(
+                                    receiverId: uid,
+                                    receiverName: name,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      );
+                    },
                   );
                 },
               ),
-            ),
-
-            SizedBox(height: 18),
-
-            // Recent Chats Heading
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Recent Chats',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-
-                Text(
-                  '${filteredNames.length} Chats',
-                  style: TextStyle(color: Colors.white54, fontSize: 12),
-                ),
-              ],
-            ),
-
-            SizedBox(height: 12),
-
-            // Recent Chats List
-            Expanded(
-              child: filteredNames.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.search_off,
-                            color: Colors.white30,
-                            size: 45,
-                          ),
-                          SizedBox(height: 10),
-                          Text(
-                            'No chats found',
-                            style: TextStyle(
-                              color: Colors.white54,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: filteredNames.length,
-
-                      itemBuilder: (context, index) {
-                        final name = filteredNames[index];
-
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(16),
-
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => ChatScreen(),
-                              ),
-                            );
-                          },
-
-                          child: Container(
-                            margin: EdgeInsets.only(bottom: 10),
-
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 13,
-                            ),
-
-                            decoration: BoxDecoration(
-                              color: Color(0xFF151F3D),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.05),
-                              ),
-                            ),
-
-                            child: Row(
-                              children: [
-                                // Profile Avatar
-                                Stack(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 26,
-                                      backgroundColor: Colors.deepPurple,
-                                      child: Text(
-                                        name[0],
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 19,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-
-                                    Positioned(
-                                      right: 0,
-                                      bottom: 0,
-                                      child: Container(
-                                        height: 12,
-                                        width: 12,
-                                        decoration: BoxDecoration(
-                                          color: Colors.greenAccent,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: Color(0xFF151F3D),
-                                            width: 2,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-
-                                SizedBox(width: 13),
-
-                                // Chat Details
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        name,
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-
-                                      SizedBox(height: 6),
-
-                                      Text(
-                                        'Hey! How are you?',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Colors.white54,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-
-                                // Time and Unread Badge
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      '10:30 AM',
-                                      style: TextStyle(
-                                        color: Colors.white38,
-                                        fontSize: 10,
-                                      ),
-                                    ),
-
-                                    SizedBox(height: 9),
-
-                                    Container(
-                                      height: 21,
-                                      width: 21,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: Colors.purpleAccent,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Text(
-                                        '2',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
             ),
           ],
         ),
