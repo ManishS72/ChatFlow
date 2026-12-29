@@ -1,6 +1,7 @@
 import 'package:chatflow/screens/forgot_screen.dart';
 import 'package:chatflow/screens/signup_screen.dart';
 import 'package:chatflow/screens/main_navigation_screen.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -11,9 +12,32 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final _formkey = GlobalKey<FormState>();
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
-  final _formkey = GlobalKey<FormState>();
+
+  void login() async {
+    String email = emailController.text.trim();
+    String password = passwordController.text.trim();
+
+    if (email == " " || password == " ") {
+      print("Please fill all the details");
+    } else {
+      try {
+        FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      } on FirebaseAuthException catch (e) {
+        if (e.code == "user not found") {
+          print("no user found fir that email");
+        } else if (e.code == "wrong password") {
+          print("Wrong password provided for that user");
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -30,21 +54,35 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
+                      Icon(
                       Icons.chat_bubble_rounded,
                       color: Colors.purple,
                       size: 60,
                     ),
 
-                    const SizedBox(height: 16),
+                     SizedBox(height: 16),
 
-                    const Text(
-                      "ChatFlow",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 30,
-                        fontWeight: FontWeight.bold,
-                      ),
+                     RichText(text: TextSpan(
+                      children: [
+                        TextSpan(
+                          text: "Chat",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize:32,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+
+                        TextSpan(
+                          text:"Flow",
+                          style: TextStyle(
+                            color: Colors.purple,
+                            fontSize:32,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                     ),
                     ),
 
                     const SizedBox(height: 16),
@@ -57,9 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 40),
 
                     TextFormField(
-                      style: TextStyle(
-                        color: Colors.white
-                      ),
+                      style: TextStyle(color: Colors.white),
                       controller: emailController,
                       keyboardType: TextInputType.emailAddress,
                       decoration: InputDecoration(
@@ -71,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: "Enter your email",
                         labelStyle: const TextStyle(
                           color: Colors.white,
-                          fontSize:15,
+                          fontSize: 15,
                           fontWeight: FontWeight.bold,
                         ),
                         focusedBorder: OutlineInputBorder(
@@ -96,9 +132,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 30),
 
                     TextFormField(
-                      style: TextStyle(
-                        color: Colors.white,
-                      ),
+                      style: TextStyle(color: Colors.white),
                       obscureText: true,
                       controller: passwordController,
                       decoration: InputDecoration(
@@ -117,7 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: "Password",
                         labelStyle: const TextStyle(
                           color: Colors.white,
-                          fontSize:15,
+                          fontSize: 15,
                           fontWeight: FontWeight.bold,
                         ),
                         border: OutlineInputBorder(
@@ -168,11 +202,15 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: () {
                           if (_formkey.currentState!.validate()) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content:
-                               Text("Login Successful"),
-                               ),
+                              SnackBar(content: Text("Login Successful")),
                             );
                           }
+                          Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => MainNavigationScreen(),
+                            ),
+                          );
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.purple,

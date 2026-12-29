@@ -30,27 +30,39 @@ class _SplashScreenState extends State<SplashScreen> {
         child: Container(
           width: double.infinity,
           height: double.infinity,
-          decoration: const BoxDecoration(color: Color(0xFF0B102B)),
+          decoration: BoxDecoration(color: Color(0xFF0B102B)),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
-            children: const [
-              Icon(Icons.chat_bubble_rounded, size: 90, color: Colors.purple),
+            children: [
+              const Icon(Icons.chat_bubble_rounded, size: 90, color: Colors.purple),
 
-              SizedBox(height: 20),
-
-              Text(
-                "ChatFlow",
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
+              const SizedBox(height: 20),
+                
+             RichText(text: TextSpan(
+              children: [
+                TextSpan(
+                  text:"Chat",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize:32,
+                  ),
                 ),
-              ),
+                TextSpan(
+                  text:"Flow",
+                  style: TextStyle(
+                    color: Colors.purple,
+                    fontSize:32,
+                    fontWeight: FontWeight.bold,
+                  )
+                )
+              ],
+             ),
+            ),
 
-              SizedBox(height: 10),
+             SizedBox(height: 10),
 
-              Text(
+               Text(
                 "Connect. Chat, Share",
                 style: TextStyle(color: Colors.grey, fontSize: 16),
               ),

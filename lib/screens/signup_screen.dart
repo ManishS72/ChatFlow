@@ -43,7 +43,6 @@ class _SignupScreenState extends State<SignupScreen> {
             ),
           );
           Navigator.pop(context);
-          print("User created");
         }
         print("User created!");
       } on FirebaseAuthException catch (ex) {
@@ -294,10 +293,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       height: 55,
                       child: ElevatedButton(
                         onPressed: () {
-                          if (_formKey.currentState!.validate()) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text("Account created")),
-                            );
+                          if (_formKey.currentState!.validate()) {   
                             createAccount();
                           }
                         },
