@@ -1,8 +1,9 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../pages/add_story_page.dart';
 
 import 'login_screen.dart';
 import 'chat_screen.dart';
@@ -286,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Welcome to ChatFlow 👋',
+                    'Welcome to ChatFlow ðŸ‘‹',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 24,
@@ -346,6 +347,238 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
+            SizedBox(
+              height: 110,
+              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: FirebaseFirestore.instance
+                    .collection('stories')
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text(
+                        'Unable to load stories',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    );
+                  }
+
+                  if (!snapshot.hasData) {
+                    return Center(
+                      child: CircularProgressIndicator(color: primaryColor),
+                    );
+                  }
+
+                  final now = DateTime.now();
+
+                  final stories = snapshot.data!.docs.where((doc) {
+                    final data = doc.data();
+                    final expiry = data['expiresAt'] as Timestamp?;
+
+                    return expiry != null &&
+                        expiry.toDate().isAfter(now);
+                  }).toList();
+
+                  final Map<String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>
+                      groupedStories = {};
+
+                  for (final story in stories) {
+                    final data = story.data();
+                    final userId = (data['userId'] ?? '').toString();
+
+                    if (userId.isEmpty || userId == user.uid) continue;
+
+                    groupedStories.putIfAbsent(userId, () => []);
+                    groupedStories[userId]!.add(story);
+                  }
+
+                  for (final userStories in groupedStories.values) {
+                    userStories.sort((a, b) {
+                      final aTime = a.data()['createdAt'] as Timestamp?;
+                      final bTime = b.data()['createdAt'] as Timestamp?;
+
+                      return (aTime?.millisecondsSinceEpoch ?? 0)
+                          .compareTo(bTime?.millisecondsSinceEpoch ?? 0);
+                    });
+                  }
+
+                  return ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    children: [
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => AddStoryPage(),
+                            ),
+                          );
+                        },
+                        child: Column(
+                          children: [
+                            CircleAvatar(
+                              radius: 32,
+                              backgroundColor: primaryColor,
+                              child: Icon(
+                                Icons.add,
+                                color: Colors.white,
+                                size: 30,
+                              ),
+                            ),
+                            SizedBox(height: 8),
+                            Text(
+                              'Your Story',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      SizedBox(width: 20),
+
+                      ...groupedStories.entries.map((entry) {
+                        final userStories = entry.value;
+                        final firstData = userStories.first.data();
+
+                        final userName =
+                            (firstData['userName'] ?? 'User').toString();
+
+                        final firstImage =
+                            (firstData['imageUrl'] ?? '').toString();
+
+                        return GestureDetector(
+                          onTap: () {
+                            showDialog(
+                              context: context,
+                              builder: (dialogContext) {
+                                return Dialog(
+                                  backgroundColor: Colors.black,
+                                  insetPadding: EdgeInsets.all(10),
+                                  child: SizedBox(
+                                    height: 550,
+                                    child: Stack(
+                                      children: [
+                                        PageView.builder(
+                                          itemCount: userStories.length,
+                                          itemBuilder: (context, index) {
+                                            final imageUrl =
+                                                userStories[index]
+                                                    .data()['imageUrl']
+                                                    .toString();
+
+                                            return Image.network(
+                                              imageUrl,
+                                              fit: BoxFit.contain,
+                                              loadingBuilder: (
+                                                context,
+                                                child,
+                                                progress,
+                                              ) {
+                                                if (progress == null) {
+                                                  return child;
+                                                }
+
+                                                return Center(
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    color: primaryColor,
+                                                  ),
+                                                );
+                                              },
+                                            );
+                                          },
+                                        ),
+
+                                        Positioned(
+                                          top: 12,
+                                          left: 12,
+                                          child: Text(
+                                            userName,
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+
+                                        Positioned(
+                                          top: 5,
+                                          right: 5,
+                                          child: IconButton(
+                                            onPressed: () {
+                                              Navigator.pop(dialogContext);
+                                            },
+                                            icon: Icon(
+                                              Icons.close,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                          child: Padding(
+                            padding: EdgeInsets.only(right: 15),
+                            child: Column(
+                              children: [
+                                Container(
+                                  padding: EdgeInsets.all(3),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: primaryColor,
+                                      width: 3,
+                                    ),
+                                  ),
+                                  child: CircleAvatar(
+                                    radius: 29,
+                                    backgroundColor: cardColor,
+                                    backgroundImage: firstImage.isNotEmpty
+                                        ? NetworkImage(firstImage)
+                                        : null,
+                                    child: firstImage.isEmpty
+                                        ? Icon(
+                                            Icons.person,
+                                            color: Colors.white,
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                                SizedBox(height: 8),
+                                SizedBox(
+                                  width: 65,
+                                  child: Text(
+                                    userName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
+                    ],
+                  );
+                },
+              ),
+            ),
+
+            SizedBox(height: 20),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 20),
 
@@ -510,3 +743,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+
+
+

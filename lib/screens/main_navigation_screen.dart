@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -7,6 +7,7 @@ import 'chat_screen.dart';
 import 'call_history_screen.dart';
 import 'contact_screen.dart';
 import 'profile_screen.dart';
+import 'updates_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   MainNavigationScreen({super.key});
@@ -23,8 +24,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int selectedIndex = 0;
 
   late final List<Widget> screens = [
-    HomeScreen(),
     recentChatsScreen(),
+    UpdatesScreen(),
     CallHistoryScreen(),
     ContactScreen(),
     ProfileScreen(),
@@ -234,9 +235,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 label: 'Home',
               ),
               BottomNavigationBarItem(
-                icon: Icon(Icons.chat_bubble_outline_rounded),
-                activeIcon: Icon(Icons.chat_rounded),
-                label: 'Chats',
+                icon: Icon(Icons.donut_large_rounded),
+                activeIcon: Icon(Icons.donut_large),
+                label: 'Updates',
               ),
               BottomNavigationBarItem(
                 icon: Icon(Icons.call_outlined),
@@ -260,3 +261,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     );
   }
 }
+
+
+
+
+

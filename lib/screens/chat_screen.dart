@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -169,6 +169,7 @@ class _ChatScreenState extends State<ChatScreen> {
         'text': message,
         'senderId': user.uid,
         'receiverId': widget.receiverId,
+        'status': 'sent',
         'createdAt': FieldValue.serverTimestamp(),
       });
 
@@ -524,6 +525,7 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 }
+
 
 
 
